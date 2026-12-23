@@ -30,15 +30,18 @@ export async function checkPluginUpdate(): Promise<PluginUpdate | null> {
 
     const release: GitHubRelease = await response.json();
     const tag = release.tag_name;
-    const match = /^main-(\d+)-[a-f0-9]{7}$/.exec(tag);
+    const match = /^solodeck-(\d+(?:\.\d+)+)\+(\d+)$/.exec(tag);
     if (!match) {
-        throw new Error("GitHub did not return a solodeck main build.");
+        throw new Error("GitHub did not return a solodeck release.");
     }
-    if (installed.release_run != null && Number(match[1]) <= installed.release_run) {
+    const run = Number(match[2]);
+    if (installed.release_run != null && run <= installed.release_run) {
         return null;
     }
 
-    const asset = release.assets.find(({ name }) => /^solodeck-v\d+(?:\.\d+)+\.zip$/.test(name));
+    const asset = release.assets.find(
+        ({ name }) => name === `solodeck-v${match[1]}.zip`,
+    );
     const checksum = /^sha256:([a-f0-9]{64})$/.exec(asset?.digest ?? "");
     if (!asset || !checksum) {
         throw new Error("The latest release has no verifiable solodeck ZIP.");

@@ -41,8 +41,9 @@ jobs:
               env:
                   GH_TOKEN: ${{ github.token }}
               run: |
-                  archive="solodeck-v$(python -c "import json; print(json.load(open('package.json'))['version'])").zip"
-                  tag="main-${GITHUB_RUN_NUMBER}-${GITHUB_SHA::7}"
+                  version="$(python -c "import json; print(json.load(open('package.json'))['version'])")"
+                  archive="solodeck-v${version}.zip"
+                  tag="solodeck-${version}+${GITHUB_RUN_NUMBER}"
                   gh release create "$tag" "$archive" \
-                    --title "solodeck main build ${GITHUB_RUN_NUMBER}" \
+                    --title "$tag" \
                     --generate-notes

@@ -18,6 +18,7 @@ import json
 import os
 import base64
 import hashlib
+import re
 import struct
 import sys
 import tempfile
@@ -250,7 +251,9 @@ def latest_release_zip():
             return asset["browser_download_url"], name
     # No zip asset: fall back to tag download of a conventional name
     tag = release.get("tag_name", "main")
-    fallback = f"https://github.com/{REPO}/releases/download/{tag}/solodeck-v{tag.lstrip('v')}.zip"
+    match = re.match(r"^solodeck-(\d+(?:\.\d+)+)\+\d+$", tag)
+    version = match.group(1) if match else tag.lstrip("v")
+    fallback = f"https://github.com/{REPO}/releases/download/{tag}/solodeck-v{version}.zip"
     log(f"* no zip asset found; trying {fallback}")
     return fallback, f"solodeck-{tag}.zip"
 
