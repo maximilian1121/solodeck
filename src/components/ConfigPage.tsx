@@ -12,6 +12,7 @@ import { useEffect, useState } from "react";
 import { FaCog, FaMusic, FaSpotify } from "react-icons/fa";
 import SpotifyAuth from "./SpotifyAuth";
 import PluginUpdates from "./PluginUpdates";
+import CacheManager from "./CacheManager";
 import { getHideSteamSoundtracks, setHideSteamSoundtracks } from "../qamPreferences";
 import {
     cancelPairing,
@@ -763,6 +764,7 @@ export default function ConfigPage() {
                                     />
                                 </PanelSectionRow>
                             </PanelSection>
+                            <CacheManager />
                             <PluginUpdates version={version} />
                         </>
                     ),

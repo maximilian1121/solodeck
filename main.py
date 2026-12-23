@@ -228,6 +228,30 @@ class Plugin(SpotAPIAdapterMixin, SpotAPIPlaybackMixin, SpotifyPasteServerMixin)
         decky.logger.info(f"Saved Soloist device name: {name}")
         return {"ok": True}
 
+    # --- Lyrics cache management -------------------------------------------
+
+    async def get_lyrics_cache_info(self) -> dict:
+        import lyrics_cache
+
+        stats = lyrics_cache.info()
+        stats["enabled"] = self._load_settings().get("lyrics_cache_enabled", True)
+        return stats
+
+    async def clear_lyrics_cache(self, source: str = "") -> dict:
+        import lyrics_cache
+
+        source = (source or "").strip().lower()
+        if source and source not in lyrics_cache.SOURCES:
+            return {"ok": False, "error": "Unknown lyrics cache source."}
+        lyrics_cache.clear(source or None)
+        return {"ok": True}
+
+    async def save_lyrics_cache_enabled(self, enabled: bool) -> dict:
+        settings = self._load_settings()
+        settings["lyrics_cache_enabled"] = bool(enabled)
+        self._save_settings(settings)
+        return {"ok": True}
+
     # --- Spotify account authentication -----------------------------------
 
     async def _spotify_cookie(self) -> str | None:
@@ -645,6 +669,7 @@ class Plugin(SpotAPIAdapterMixin, SpotAPIPlaybackMixin, SpotifyPasteServerMixin)
             "api_key": "",
             "device_name": DEFAULT_DEVICE_NAME,
             "daemon_enabled": True,
+            "lyrics_cache_enabled": True,
         }
         try:
             with open(SETTINGS_FILE, "r", encoding="utf-8") as f:
@@ -659,6 +684,8 @@ class Plugin(SpotAPIAdapterMixin, SpotAPIPlaybackMixin, SpotifyPasteServerMixin)
                 settings["device_name"] = data["device_name"].strip()
             if isinstance(data.get("daemon_enabled"), bool):
                 settings["daemon_enabled"] = data["daemon_enabled"]
+            if isinstance(data.get("lyrics_cache_enabled"), bool):
+                settings["lyrics_cache_enabled"] = data["lyrics_cache_enabled"]
         return settings
 
     def _save_settings(self, settings: dict) -> None:

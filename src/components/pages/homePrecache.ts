@@ -17,6 +17,12 @@ function remember<K, V>(cache: Map<K, V>, key: K, value: V, limit = 24) {
     while (cache.size > limit) cache.delete(cache.keys().next().value as K);
 }
 
+export function clearFrontendCaches() {
+    lyricsCache.clear();
+    paletteCache.clear();
+    artworkCache.clear();
+}
+
 export function coverQuality(cover: { size?: string; width?: number; height?: number }) {
     if (cover.width && cover.height) return cover.width * cover.height;
     const size = (cover.size ?? "").toLowerCase();

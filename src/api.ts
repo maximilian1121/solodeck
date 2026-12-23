@@ -101,8 +101,27 @@ export type ActionResult = {
     error?: string;
 };
 
+export type CacheSourceStats = {
+    entries: number;
+    bytes: number;
+};
+
+export type LyricsCacheInfo = {
+    spotify: CacheSourceStats;
+    lrcmux: CacheSourceStats;
+    total: CacheSourceStats;
+    enabled: boolean;
+};
+
 export const getBuildInfo = callable<[], BuildInfo>("get_build_info");
 export const getSoloistVersion = callable<[], string>("get_soloist_version");
+
+// Persistent lyrics cache management
+export const getLyricsCacheInfo = callable<[], LyricsCacheInfo>("get_lyrics_cache_info");
+export const clearLyricsCache = callable<[source?: string], ActionResult>("clear_lyrics_cache");
+export const saveLyricsCacheEnabled = callable<[enabled: boolean], ActionResult>(
+    "save_lyrics_cache_enabled",
+);
 
 // Soloist installation (downloaded at runtime, never bundled)
 export const getSoloistStatus = callable<[], SoloistStatus>(

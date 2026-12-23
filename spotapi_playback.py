@@ -305,13 +305,53 @@ class SpotAPIPlaybackMixin:
                 await client.close()
 
     async def get_spotify_lyrics(self, uri: str) -> dict:
-        """Return Spotify's available timed lyrics for the active track."""
+        """Return word-timed lyrics, trying lrcmux first with Spotify as fallback.
+
+        Each source has its own persistent cache. Only successful results are
+        cached, so a failed lrcmux lookup is retried on the next request while
+        cached Spotify lyrics keep working as a fallback.
+        """
         if not _spotify_uri_id(uri, "track"):
             return {"ok": False, "error": "Lyrics are only available for tracks."}
+
+        import lyrics_cache
+
+        caching = self._load_settings().get("lyrics_cache_enabled", True)
+        cache_dir = lyrics_cache.default_cache_dir() if caching else None
+
+        def cached(source: str) -> dict | None:
+            return lyrics_cache.get(source, uri, cache_dir) if caching else None
+
+        def store(source: str, lyrics: dict) -> None:
+            if caching:
+                lyrics_cache.put(source, uri, lyrics, cache_dir)
+
+        lrcmux = cached("lrcmux")
+        if lrcmux:
+            return lrcmux
+
+        # Spotify's cached result is the fallback while lrcmux is retried.
+        spotify = cached("spotify")
+
+        try:
+            from lrcmux_lyrics import fetch_lrcmux_lyrics
+
+            track = await self.get_track_metadata(uri)
+            if track:
+                fallback = await asyncio.to_thread(fetch_lrcmux_lyrics, track)
+                if fallback:
+                    store("lrcmux", fallback)
+                    return fallback
+        except Exception as error:
+            decky.logger.debug(f"lrcmux lyrics unavailable ({type(error).__name__})")
+
+        if spotify:
+            return spotify
+
         try:
             async with self._spotapi_catalogue() as (client, _):
                 lyrics = await LyricsClient(client).get(uri)
-            result = {
+            spotify = {
                 "ok": True,
                 "sync_type": lyrics.sync_type,
                 "language": lyrics.language,
@@ -329,19 +369,8 @@ class SpotAPIPlaybackMixin:
                     for line in lyrics.lines
                 ],
             }
+            store("spotify", spotify)
         except Exception as error:
             self._spotapi_log_failure("lyrics", error)
-            result = {"ok": False, "error": "Lyrics are unavailable for this track."}
-
-        if not any(line["syllables"] for line in result.get("lines", [])):
-            try:
-                from lrcmux_lyrics import fetch_lrcmux_lyrics
-
-                track = await self.get_track_metadata(uri)
-                if track:
-                    fallback = await asyncio.to_thread(fetch_lrcmux_lyrics, track)
-                    if fallback:
-                        return fallback
-            except Exception as error:
-                decky.logger.debug(f"lrcmux lyrics unavailable ({type(error).__name__})")
-        return result
+            spotify = {"ok": False, "error": "Lyrics are unavailable for this track."}
+        return spotify

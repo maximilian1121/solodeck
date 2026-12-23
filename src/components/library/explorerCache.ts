@@ -19,6 +19,15 @@ export type SpotifyExplorerCache = {
 };
 
 const SPOTIFY_EXPLORER_CACHE_KEY = "solodeck.spotify-explorer.v2";
+
+export function clearExplorerCache() {
+    try {
+        window.localStorage.removeItem("solodeck.spotify-explorer.v1");
+        window.localStorage.removeItem(SPOTIFY_EXPLORER_CACHE_KEY);
+    } catch (error) {
+        console.warn("solodeck: could not clear Spotify library cache", error);
+    }
+}
 const SPOTIFY_EXPLORER_CACHE_MAX_PAGES = 12;
 const SPOTIFY_EXPLORER_CACHE_MAX_TRACKS_PER_PAGE = 200;
 export const SPOTIFY_EXPLORER_CACHE_MAX_ITEMS_PER_SECTION = 1000;

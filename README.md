@@ -91,7 +91,9 @@ Spotify catalogue and library data are cached by the panel for convenience. Disc
 
 ### Timed lyrics
 
-When Spotify lacks syllable timestamps, solodeck sends the track title, artist, and duration to [lrcmux](https://lrcmux.dev/) to look for word-level timing from Deezer or KuGou. No API key is required. If lrcmux is unavailable or its result does not match the recording, solodeck keeps the Spotify result.
+solodeck asks [lrcmux](https://lrcmux.dev/) for word-level timing first (sending the track title, artist, and duration; no API key required), and falls back to Spotify's timed lyrics when lrcmux has no match or is unavailable. Failed lookups are not cached, so lrcmux is retried on the next play while cached Spotify lyrics remain available as a fallback.
+
+Successful results are cached separately by source on disk (up to 500 tracks per source). **General → Cache manager** shows cache sizes, lets you toggle lyrics caching and clear either source's cache, or clear all caches at once.
 
 ## The daemon
 

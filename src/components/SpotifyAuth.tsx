@@ -1,6 +1,7 @@
 import { ButtonItem, PanelSection, PanelSectionRow, TextField } from "@decky/ui";
 import { useEffect, useState } from "react";
 import SpotifyPasteLinks from "./SpotifyPasteLinks";
+import { clearExplorerCache } from "./library/explorerCache";
 import {
     connectSpotify,
     forgetSpotifySession,
@@ -16,15 +17,6 @@ import {
     unlockSpotifySessionUnencrypted,
     type SpotifyPasteServerStatus,
 } from "../api";
-
-function clearExplorerCache() {
-    try {
-        window.localStorage.removeItem("solodeck.spotify-explorer.v1");
-        window.localStorage.removeItem("solodeck.spotify-explorer.v2");
-    } catch (error) {
-        console.warn("solodeck: could not clear Spotify library cache", error);
-    }
-}
 
 export default function SpotifyAuth() {
     const [connected, setConnected] = useState(false);
