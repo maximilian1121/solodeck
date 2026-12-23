@@ -51,7 +51,8 @@ export async function checkPluginUpdate(): Promise<PluginUpdate | null> {
         uploadedAt <= installed.build_time * 1000) {
         return null;
     }
-    const url = `https://github.com/${REPOSITORY}/releases/download/${tag}/${asset.name}`;
+    // GitHub percent-encodes "+" in tag path segments (e.g. solodeck-2.0%2B13).
+    const url = `https://github.com/${REPOSITORY}/releases/download/${encodeURIComponent(tag)}/${asset.name}`;
     if (asset.browser_download_url !== url) {
         throw new Error("The release ZIP URL does not match the solodeck repository.");
     }
