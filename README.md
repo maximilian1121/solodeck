@@ -29,6 +29,7 @@ Turn your Deck into a Spotify Connect speaker you can select from the Spotify ap
   - [API key and pairing](#api-key-and-pairing)
   - [Spotify account and library](#spotify-account-and-library)
   - [Timed lyrics](#timed-lyrics)
+  - [Cache](#cache)
 - [The daemon](#the-daemon)
 - [Updating](#updating)
 - [Development](#development)
@@ -93,7 +94,15 @@ Spotify catalogue and library data are cached by the panel for convenience. Disc
 
 solodeck asks [lrcmux](https://lrcmux.dev/) for word-level timing first (sending the track title, artist, and duration; no API key required), and falls back to Spotify's timed lyrics when lrcmux has no match or is unavailable. Failed lookups are not cached, so lrcmux is retried on the next play while cached Spotify lyrics remain available as a fallback.
 
-Successful results are cached separately by source on disk (up to 500 tracks per source). **General → Cache manager** shows cache sizes, lets you toggle lyrics caching and clear either source's cache, or clear all caches at once.
+### Cache
+
+The **Cache** tab in settings manages all cached data:
+
+- **Disk cache** — successful lyrics (Spotify and lrcmux) and playlist/album track pages are stored separately by source, up to 500 entries per source and 32 MB total (least-recently-used entries are pruned first). Failed lookups are never cached, unchanged entries are not rewritten, and entries are written atomically.
+- **zstd compression** — optional and enabled by default; new entries are compressed only when the compressed output is smaller than plain JSON. Both formats remain readable, so toggling compression never invalidates existing cache entries.
+- **Spotify library cache** — the panel's local library/track page cache; clear it here along with in-memory caches.
+
+Use **Clear all caches** to reset everything.
 
 ## The daemon
 

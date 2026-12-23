@@ -104,23 +104,31 @@ export type ActionResult = {
 export type CacheSourceStats = {
     entries: number;
     bytes: number;
+    compressed: number;
 };
 
-export type LyricsCacheInfo = {
-    spotify: CacheSourceStats;
-    lrcmux: CacheSourceStats;
+export type CacheInfo = {
+    spotify_lyrics: CacheSourceStats;
+    lrcmux_lyrics: CacheSourceStats;
+    playlist_tracks: CacheSourceStats;
+    album_tracks: CacheSourceStats;
     total: CacheSourceStats;
     enabled: boolean;
+    zstd: boolean;
+    zstd_available: boolean;
 };
 
 export const getBuildInfo = callable<[], BuildInfo>("get_build_info");
 export const getSoloistVersion = callable<[], string>("get_soloist_version");
 
-// Persistent lyrics cache management
-export const getLyricsCacheInfo = callable<[], LyricsCacheInfo>("get_lyrics_cache_info");
-export const clearLyricsCache = callable<[source?: string], ActionResult>("clear_lyrics_cache");
-export const saveLyricsCacheEnabled = callable<[enabled: boolean], ActionResult>(
-    "save_lyrics_cache_enabled",
+// Persistent disk cache management
+export const getCacheInfo = callable<[], CacheInfo>("get_cache_info");
+export const clearCache = callable<[source?: string], ActionResult>("clear_cache");
+export const saveCacheEnabled = callable<[enabled: boolean], ActionResult>(
+    "save_cache_enabled",
+);
+export const saveCacheZstd = callable<[enabled: boolean], ActionResult>(
+    "save_cache_zstd",
 );
 
 // Soloist installation (downloaded at runtime, never bundled)
@@ -172,11 +180,11 @@ export const getWebApiPlaylistTracks = callable<
     { ok: boolean; error?: string; items?: SpotifyContextTrack[] }
 >("get_web_api_playlist_tracks");
 export const getSpotifyPlaylistPage = callable<
-    [uri: string, offset: number],
+    [uri: string, offset: number, forceRefresh?: boolean],
     { ok: boolean; error?: string; items?: SpotifyContextTrack[]; next_offset?: number | null }
 >("get_spotify_playlist_page");
 export const getSpotifyAlbumPage = callable<
-    [uri: string, offset: number],
+    [uri: string, offset: number, forceRefresh?: boolean],
     { ok: boolean; error?: string; items?: SpotifyContextTrack[]; next_offset?: number | null }
 >("get_spotify_album_page");
 export const getWebApiArtistAlbums = callable<

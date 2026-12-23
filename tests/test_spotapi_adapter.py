@@ -1,13 +1,21 @@
 import asyncio
+import logging
 import sys
+import tempfile
 import unittest
 from contextlib import asynccontextmanager
 from pathlib import Path
+import types
 from types import SimpleNamespace as NS
 from unittest.mock import patch
 
+sys.modules.setdefault(
+    'decky',
+    types.SimpleNamespace(logger=logging.getLogger('solodeck-test')),
+)
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'py_modules'))
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import disk_cache
 from spotapi_adapter import SpotAPIAdapterMixin, format_browse, format_track
 from spotapi.models.catalogue.track import Track, Artists, ArtistItem, ArtistProfile, Duration, AlbumOfTrack
 from spotapi.models.catalogue.common import CoverArt, Sources
@@ -21,8 +29,12 @@ def track(uri, name='Song'):
 
 
 class Adapter(SpotAPIAdapterMixin):
-    def __init__(self, catalogue):
+    def __init__(self, catalogue, settings=None):
         self.catalogue = catalogue
+        self.settings = settings if settings is not None else {"disk_cache_enabled": False}
+
+    def _load_settings(self):
+        return self.settings
 
     @asynccontextmanager
     async def _spotapi_catalogue(self):
@@ -186,6 +198,71 @@ class AdapterTests(unittest.IsolatedAsyncioTestCase):
         result = await Adapter(NS(search=search)).search_web_api('test')
         self.assertFalse(result['ok'])
         self.assertNotIn('secret', result['error'])
+
+class TrackPageCacheTests(unittest.IsolatedAsyncioTestCase):
+    def setUp(self):
+        self.directory = tempfile.TemporaryDirectory()
+        self.addCleanup(self.directory.cleanup)
+        self.settings = {"disk_cache_enabled": True, "disk_cache_zstd": True}
+        self.calls = []
+
+    def make_adapter(self, kind):
+        calls = self.calls
+        if kind == 'playlist':
+            class Queries:
+                async def paginate(self, operation, variables, **kwargs):
+                    calls.append(variables['offset'])
+                    yield {"items": [{"n": 0}], "totalCount": 1}
+            catalogue = NS(queries=Queries())
+        else:
+            class Queries:
+                async def paginate(self, operation, variables, extract_page, **kwargs):
+                    calls.append(variables['uri'])
+                    from spotapi.datastruct import ObjectDict
+                    yield extract_page(ObjectDict(albumUnion=ObjectDict(tracksV2=ObjectDict(items=[], totalCount=0))))
+            catalogue = NS(queries=Queries(),
+                           get_album=lambda uri: asyncio.sleep(0, result=NS(uri=uri, name="Album")))
+        return Adapter(catalogue, self.settings)
+
+    async def test_playlist_page_cached_and_force_refresh_bypasses(self):
+        adapter = self.make_adapter('playlist')
+        with (
+            patch.object(disk_cache, 'default_cache_dir', return_value=self.directory.name),
+            patch('spotapi.catalogue._playlist_entry', side_effect=lambda row: NS(item=track('spotify:track:1'))),
+        ):
+            first = await adapter.get_spotify_playlist_page('spotify:playlist:p', 0)
+            second = await adapter.get_spotify_playlist_page('spotify:playlist:p', 0)
+            forced = await adapter.get_spotify_playlist_page('spotify:playlist:p', 0, force_refresh=True)
+        self.assertTrue(first['ok'])
+        self.assertEqual(first, second)
+        self.assertEqual(forced, first)
+        self.assertEqual(self.calls, [0, 0])
+        self.assertEqual(disk_cache.info(self.directory.name)['playlist_tracks']['compressed'], 1)
+
+    async def test_album_page_cached_and_disabled_cache_skips(self):
+        adapter = self.make_adapter('album')
+        with patch.object(disk_cache, 'default_cache_dir', return_value=self.directory.name):
+            first = await adapter.get_spotify_album_page('spotify:album:4aawyAB9vmqN3uQ7FjRGTy', 0)
+            second = await adapter.get_spotify_album_page('spotify:album:4aawyAB9vmqN3uQ7FjRGTy', 0)
+            self.settings['disk_cache_enabled'] = False
+            third = await adapter.get_spotify_album_page('spotify:album:4aawyAB9vmqN3uQ7FjRGTy', 0)
+        self.assertTrue(first['ok'])
+        self.assertEqual(first, second)
+        self.assertEqual(third, first)
+        self.assertEqual(self.calls, ['spotify:album:4aawyAB9vmqN3uQ7FjRGTy', 'spotify:album:4aawyAB9vmqN3uQ7FjRGTy'])
+        self.assertEqual(disk_cache.info(self.directory.name)['album_tracks']['entries'], 1)
+
+    async def test_failed_page_is_not_cached(self):
+        class FailingQueries:
+            async def paginate(self, operation, variables, **kwargs):
+                raise RuntimeError('network down')
+                yield {}
+        adapter = Adapter(NS(queries=FailingQueries()), self.settings)
+        with patch.object(disk_cache, 'default_cache_dir', return_value=self.directory.name):
+            result = await adapter.get_spotify_playlist_page('spotify:playlist:p', 0)
+        self.assertFalse(result['ok'])
+        self.assertEqual(disk_cache.info(self.directory.name)['playlist_tracks']['entries'], 0)
+
 
 if __name__ == '__main__':
     unittest.main()

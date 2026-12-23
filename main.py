@@ -228,27 +228,37 @@ class Plugin(SpotAPIAdapterMixin, SpotAPIPlaybackMixin, SpotifyPasteServerMixin)
         decky.logger.info(f"Saved Soloist device name: {name}")
         return {"ok": True}
 
-    # --- Lyrics cache management -------------------------------------------
+    # --- Disk cache management ---------------------------------------------
 
-    async def get_lyrics_cache_info(self) -> dict:
-        import lyrics_cache
+    async def get_cache_info(self) -> dict:
+        import disk_cache
 
-        stats = lyrics_cache.info()
-        stats["enabled"] = self._load_settings().get("lyrics_cache_enabled", True)
+        stats = disk_cache.info()
+        settings = self._load_settings()
+        stats["enabled"] = disk_cache.enabled_for(settings)
+        stats["zstd"] = disk_cache.zstd_for(settings)
+        stats["zstd_available"] = disk_cache.zstd_available()
         return stats
 
-    async def clear_lyrics_cache(self, source: str = "") -> dict:
-        import lyrics_cache
+    async def clear_cache(self, source: str = "") -> dict:
+        import disk_cache
 
         source = (source or "").strip().lower()
-        if source and source not in lyrics_cache.SOURCES:
-            return {"ok": False, "error": "Unknown lyrics cache source."}
-        lyrics_cache.clear(source or None)
+        if source and source not in disk_cache.SOURCES:
+            return {"ok": False, "error": "Unknown cache source."}
+        await asyncio.to_thread(disk_cache.clear, source or None)
         return {"ok": True}
 
-    async def save_lyrics_cache_enabled(self, enabled: bool) -> dict:
+    async def save_cache_enabled(self, enabled: bool) -> dict:
         settings = self._load_settings()
+        settings["disk_cache_enabled"] = bool(enabled)
         settings["lyrics_cache_enabled"] = bool(enabled)
+        self._save_settings(settings)
+        return {"ok": True}
+
+    async def save_cache_zstd(self, enabled: bool) -> dict:
+        settings = self._load_settings()
+        settings["disk_cache_zstd"] = bool(enabled)
         self._save_settings(settings)
         return {"ok": True}
 
@@ -669,7 +679,8 @@ class Plugin(SpotAPIAdapterMixin, SpotAPIPlaybackMixin, SpotifyPasteServerMixin)
             "api_key": "",
             "device_name": DEFAULT_DEVICE_NAME,
             "daemon_enabled": True,
-            "lyrics_cache_enabled": True,
+            "disk_cache_enabled": True,
+            "disk_cache_zstd": True,
         }
         try:
             with open(SETTINGS_FILE, "r", encoding="utf-8") as f:
@@ -684,8 +695,12 @@ class Plugin(SpotAPIAdapterMixin, SpotAPIPlaybackMixin, SpotifyPasteServerMixin)
                 settings["device_name"] = data["device_name"].strip()
             if isinstance(data.get("daemon_enabled"), bool):
                 settings["daemon_enabled"] = data["daemon_enabled"]
-            if isinstance(data.get("lyrics_cache_enabled"), bool):
-                settings["lyrics_cache_enabled"] = data["lyrics_cache_enabled"]
+            if isinstance(data.get("disk_cache_enabled"), bool):
+                settings["disk_cache_enabled"] = data["disk_cache_enabled"]
+            elif isinstance(data.get("lyrics_cache_enabled"), bool):
+                settings["disk_cache_enabled"] = data["lyrics_cache_enabled"]
+            if isinstance(data.get("disk_cache_zstd"), bool):
+                settings["disk_cache_zstd"] = data["disk_cache_zstd"]
         return settings
 
     def _save_settings(self, settings: dict) -> None:

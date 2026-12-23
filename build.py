@@ -20,6 +20,7 @@ subprocess.run([
     sys.executable, '-m', 'pip', 'install',
     'spotapi==2.1.0',
     'cryptography==46.0.5', 'cffi==2.1.1', 'certifi==2026.11.20',
+    'zstandard==0.26.0',
     '--target=./py_modules',
     '--upgrade',
     '--platform=manylinux2014_x86_64',
@@ -50,6 +51,29 @@ with tempfile.TemporaryDirectory(prefix='solodeck-cffi-') as wheel_dir:
                 raise RuntimeError(f'Missing CFFI extension for Python {version}')
             with wheel.open(binaries[0]) as source, open(os.path.join('py_modules', binaries[0]), 'wb') as destination:
                 shutil.copyfileobj(source, destination)
+
+# zstandard ships two ABI-tagged C extensions; ship matching ones for 3.12-3.14.
+with tempfile.TemporaryDirectory(prefix='solodeck-zstd-') as wheel_dir:
+    for minor in (12, 13, 14):
+        abi = f'cp3{minor}'
+        subprocess.run([
+            sys.executable, '-m', 'pip', 'download', '--no-deps',
+            'zstandard==0.26.0', '--dest', wheel_dir,
+            '--platform', 'manylinux2014_x86_64', '--python-version', f'3.{minor}',
+            '--implementation', 'cp', '--abi', abi, '--only-binary=:all:',
+        ], check=True)
+        wheels = [name for name in os.listdir(wheel_dir)
+                  if name.startswith(f'zstandard-0.26.0-{abi}-') and name.endswith('.whl')]
+        if len(wheels) != 1:
+            raise RuntimeError(f'Expected one zstandard wheel for Python 3.{minor}')
+        with zipfile.ZipFile(os.path.join(wheel_dir, wheels[0])) as wheel:
+            for name in (f'_cffi.cpython-3{minor}-x86_64-linux-gnu.so',
+                         f'backend_c.cpython-3{minor}-x86_64-linux-gnu.so'):
+                source_path = f'zstandard/{name}'
+                if source_path not in wheel.namelist():
+                    raise RuntimeError(f'Missing zstandard extension {source_path}')
+                with wheel.open(source_path) as source, open(os.path.join('py_modules', source_path), 'wb') as destination:
+                    shutil.copyfileobj(source, destination)
 
 # 3. Safely extract metadata (name & version) for zip naming
 plugin_name = "solodeck"
@@ -95,7 +119,7 @@ with zipfile.ZipFile(zip_filename, "w") as file:
     #    single top-level folder inside the zip, e.g. "solodeck/plugin.json".
     #    This mirrors the layout produced by the official decky CLI.
     files_needed = [
-        'package.json', 'plugin.json', 'main.py', 'spotapi_adapter.py', 'spotapi_playback.py', 'lrcmux_lyrics.py', 'lyrics_cache.py', 'spotify_paste_server.py', 'spotify_password_store.py', 'README.md', 'LICENSE', 'LICENSE.md'
+        'package.json', 'plugin.json', 'main.py', 'spotapi_adapter.py', 'spotapi_playback.py', 'lrcmux_lyrics.py', 'disk_cache.py', 'spotify_paste_server.py', 'spotify_password_store.py', 'README.md', 'LICENSE', 'LICENSE.md'
     ]
     for filename in files_needed:
         if not os.path.exists(filename):

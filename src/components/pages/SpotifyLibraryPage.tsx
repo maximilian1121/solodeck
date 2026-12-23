@@ -505,7 +505,7 @@ export default function SpotifyLibraryPage({
                     item.entity_type === "playlist"
                         ? getSpotifyPlaylistPage
                         : getSpotifyAlbumPage;
-                const result = await fetchPage(item.uri, 0);
+                const result = await fetchPage(item.uri, 0, forceRefresh);
                 if (!result.ok)
                     throw new Error(result.error ?? "Could not load tracks.");
                 if (requestId !== contentRequestRef.current) return;

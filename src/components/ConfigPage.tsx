@@ -9,7 +9,7 @@ import {
     ToggleField,
 } from "@decky/ui";
 import { useEffect, useState } from "react";
-import { FaCog, FaMusic, FaSpotify } from "react-icons/fa";
+import { FaCog, FaDatabase, FaMusic, FaSpotify } from "react-icons/fa";
 import SpotifyAuth from "./SpotifyAuth";
 import PluginUpdates from "./PluginUpdates";
 import CacheManager from "./CacheManager";
@@ -764,10 +764,15 @@ export default function ConfigPage() {
                                     />
                                 </PanelSectionRow>
                             </PanelSection>
-                            <CacheManager />
                             <PluginUpdates version={version} />
                         </>
                     ),
+                },
+                {
+                    title: "Cache",
+                    route: `${SOLODECK_SETTINGS_ROUTE}/cache`,
+                    icon: <FaDatabase />,
+                    content: <CacheManager />,
                 },
                 {
                     title: "Soloist",

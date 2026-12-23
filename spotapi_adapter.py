@@ -3,6 +3,8 @@ import asyncio
 from contextlib import asynccontextmanager, aclosing
 from itertools import chain
 
+import disk_cache
+
 from spotapi import AsyncClient, Catalogue, Library
 from spotapi.types import HTTPError
 from spotapi.models.library import LibraryItem
@@ -224,6 +226,28 @@ class SpotAPIAdapterMixin:
             if close is not None:
                 await close.close()
 
+    def _disk_cache_options(self):
+        settings = self._load_settings() if hasattr(self, "_load_settings") else {}
+        if not disk_cache.enabled_for(settings):
+            return None
+        return disk_cache.default_cache_dir(), disk_cache.zstd_for(settings)
+
+    @staticmethod
+    async def _disk_cache_get(source, key, options):
+        if options is None:
+            return None
+        return await asyncio.to_thread(
+            disk_cache.get, source, key, options[0], compress=options[1]
+        )
+
+    @staticmethod
+    async def _disk_cache_put(source, key, value, options):
+        if options is None or not isinstance(value, dict) or value.get("ok") is not True:
+            return
+        await asyncio.to_thread(
+            disk_cache.put, source, key, value, options[0], compress=options[1]
+        )
+
     @staticmethod
     def _spotapi_error(error):
         # Do not expose transport details, URLs, or credentials to the UI.
@@ -294,6 +318,11 @@ class SpotAPIAdapterMixin:
             return {"ok": False, "error": self._spotapi_error(error)}
 
     async def get_web_api_playlist_tracks(self, uri):
+        options = self._disk_cache_options()
+        key = f"all:{uri}"
+        cached = await self._disk_cache_get("playlist_tracks", key, options)
+        if cached:
+            return cached
         try:
             async with self._spotapi_catalogue() as (_, catalogue):
                 items = []
@@ -306,11 +335,18 @@ class SpotAPIAdapterMixin:
                             if item is not None and (getattr(item, "uri", "") or "").startswith("spotify:track:"):
                                 items.append({"position": position, "item": format_track(item)})
                             position += 1
-                return {"ok": True, "items": items}
+                result = {"ok": True, "items": items}
+                await self._disk_cache_put("playlist_tracks", key, result, options)
+                return result
         except Exception as error:
             return {"ok": False, "error": self._spotapi_error(error)}
 
     async def get_web_api_album_tracks(self, uri):
+        options = self._disk_cache_options()
+        key = f"all:{uri}"
+        cached = await self._disk_cache_get("album_tracks", key, options)
+        if cached:
+            return cached
         try:
             async with self._spotapi_catalogue() as (_, catalogue):
                 async def get_tracks():
@@ -320,10 +356,12 @@ class SpotAPIAdapterMixin:
                             items.extend(page)
                     return items
                 album, tracks = await asyncio.gather(catalogue.get_album(uri), get_tracks())
-                return {"ok": True, "items": [
+                result = {"ok": True, "items": [
                     {"position": position, "item": format_track(item, album)}
                     for position, item in enumerate(tracks)
                 ]}
+                await self._disk_cache_put("album_tracks", key, result, options)
+                return result
         except Exception as error:
             return {"ok": False, "error": self._spotapi_error(error)}
 
@@ -350,7 +388,7 @@ class SpotAPIAdapterMixin:
         except Exception as error:
             return {"ok": False, "error": self._spotapi_error(error)}
 
-    async def _spotapi_track_page(self, uri, offset, *, kind):
+    async def _spotapi_track_page(self, uri, offset, *, kind, force_refresh=False):
         from spotapi.catalogue import _page, _playlist_entry
         from spotapi.operations import Operations
         from spotapi.resources import parse_spotify_resource
@@ -363,6 +401,13 @@ class SpotAPIAdapterMixin:
             resource = parse_spotify_resource(uri, kind)
             if resource.kind != kind:
                 raise ValueError("Invalid context")
+            options = self._disk_cache_options()
+            source = "playlist_tracks" if kind == "playlist" else "album_tracks"
+            key = f"{resource.uri}#{offset}"
+            if not force_refresh:
+                cached = await self._disk_cache_get(source, key, options)
+                if cached:
+                    return cached
             async with self._spotapi_catalogue() as (_, catalogue):
                 if kind == "playlist":
                     operation = Operations.FETCH_PLAYLIST_CONTENTS.value
@@ -422,7 +467,9 @@ class SpotAPIAdapterMixin:
                     next_offset = candidate if type(candidate) is int and candidate > offset else None
                 elif not rows or (type(total) is int and next_offset >= total) or (total is None and len(rows) < 30):
                     next_offset = None
-                return {"ok": True, "items": items, "next_offset": next_offset}
+                result = {"ok": True, "items": items, "next_offset": next_offset}
+                await self._disk_cache_put(source, key, result, options)
+                return result
         except Exception as error:
             import decky
 
@@ -431,8 +478,8 @@ class SpotAPIAdapterMixin:
             )
             return {"ok": False, "error": self._spotapi_error(error)}
 
-    async def get_spotify_playlist_page(self, uri, offset=0):
-        return await self._spotapi_track_page(uri, offset, kind="playlist")
+    async def get_spotify_playlist_page(self, uri, offset=0, force_refresh=False):
+        return await self._spotapi_track_page(uri, offset, kind="playlist", force_refresh=force_refresh)
 
-    async def get_spotify_album_page(self, uri, offset=0):
-        return await self._spotapi_track_page(uri, offset, kind="album")
+    async def get_spotify_album_page(self, uri, offset=0, force_refresh=False):
+        return await self._spotapi_track_page(uri, offset, kind="album", force_refresh=force_refresh)
