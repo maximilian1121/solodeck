@@ -2,17 +2,14 @@ import { ButtonItem, PanelSection, PanelSectionRow, TextField } from "@decky/ui"
 import { useEffect, useState } from "react";
 import SpotifyPasteLinks from "./SpotifyPasteLinks";
 import {
-    cancelSpotifyBrowserLogin,
     connectSpotify,
     forgetSpotifySession,
     getAuthStatus,
-    getSpotifyBrowserLoginStatus,
     getSpotifyPasteStatus,
     getSpotifySavedSessionStatus,
     logoutSpotify,
     saveSpotifySession,
     saveSpotifySessionUnencrypted,
-    startSpotifyBrowserLogin,
     startSpotifyPasteServer,
     stopSpotifyPasteServer,
     unlockSpotifySession,
@@ -40,7 +37,6 @@ export default function SpotifyAuth() {
     const [saving, setSaving] = useState(false);
     const [busy, setBusy] = useState(false);
     const [message, setMessage] = useState<string | null>(null);
-    const [browserPending, setBrowserPending] = useState(false);
     const [manual, setManual] = useState(false);
     const [pasteServer, setPasteServer] = useState<SpotifyPasteServerStatus>({ running: false });
     const [pasteBusy, setPasteBusy] = useState(false);
@@ -142,54 +138,6 @@ export default function SpotifyAuth() {
             window.clearInterval(timer);
         };
     }, [connected]);
-
-    useEffect(() => {
-        let active = true;
-        const check = async () => {
-            try {
-                const status = await getSpotifyBrowserLoginStatus();
-                if (!active) return;
-                setBrowserPending(status.status === "pending");
-                if (status.status === "connected") {
-                    clearExplorerCache();
-                    setConnected(true);
-                    setMessage("Connected for this session. You can save it with a password below.");
-                } else if (status.status === "error") {
-                    setMessage(status.error ?? "Spotify sign-in failed.");
-                }
-            } catch {
-                if (active) setMessage("Could not check Spotify sign-in status.");
-            }
-        };
-        void check();
-        if (!browserPending) return () => { active = false; };
-        const timer = window.setInterval(() => void check(), 1000);
-        return () => { active = false; window.clearInterval(timer); };
-    }, [browserPending]);
-
-    const startBrowserLogin = async () => {
-        setBusy(true);
-        setMessage(null);
-        try {
-            const result = await startSpotifyBrowserLogin();
-            if (result.ok) {
-                setBrowserPending(true);
-                setMessage("Complete sign-in in the browser window.");
-            } else setMessage(result.error ?? "Could not start Spotify sign-in.");
-        } catch {
-            setMessage("Could not start Spotify sign-in.");
-        } finally { setBusy(false); }
-    };
-
-    const cancelBrowserLogin = async () => {
-        setBusy(true);
-        try {
-            await cancelSpotifyBrowserLogin();
-            setBrowserPending(false);
-            setMessage("Spotify sign-in cancelled.");
-        } catch { setMessage("Could not cancel Spotify sign-in."); }
-        finally { setBusy(false); }
-    };
 
     const startPasteServer = async () => {
         setPasteBusy(true);
@@ -359,12 +307,11 @@ export default function SpotifyAuth() {
                     {saved && <>
                         <PanelSectionRow><div>{savedEncrypted ? "Unlock your encrypted Spotify session with your password." : "Your unencrypted session will unlock automatically when the plugin starts."}</div></PanelSectionRow>
                         {savedEncrypted && <>
-                            <PanelSectionRow><TextField label="Session password" bIsPassword bShowClearAction value={password} onChange={(event) => setPassword(event.target.value)} disabled={busy || browserPending} /></PanelSectionRow>
-                            <PanelSectionRow><ButtonItem layout="below" onClick={unlock} disabled={busy || browserPending || !password}>{busy ? "Unlocking..." : "Unlock Spotify"}</ButtonItem></PanelSectionRow>
+                            <PanelSectionRow><TextField label="Session password" bIsPassword bShowClearAction value={password} onChange={(event) => setPassword(event.target.value)} disabled={busy} /></PanelSectionRow>
+                            <PanelSectionRow><ButtonItem layout="below" onClick={unlock} disabled={busy || !password}>{busy ? "Unlocking..." : "Unlock Spotify"}</ButtonItem></PanelSectionRow>
                         </>}
                     </>}
-                    <PanelSectionRow><ButtonItem layout="below" onClick={browserPending ? cancelBrowserLogin : startBrowserLogin} disabled={busy}>{browserPending ? "Cancel Spotify sign-in" : "Sign in to Spotify"}</ButtonItem></PanelSectionRow>
-                    <PanelSectionRow><ButtonItem layout="below" onClick={() => setManual(!manual)} disabled={browserPending || busy}>{manual ? "Hide manual connection" : "Manual connection"}</ButtonItem></PanelSectionRow>
+                    <PanelSectionRow><ButtonItem layout="below" onClick={() => setManual(!manual)} disabled={busy}>{manual ? "Hide manual connection" : "Manual connection"}</ButtonItem></PanelSectionRow>
                     {manual && <>
                         <PanelSectionRow><div>In Desktop Mode, sign in at open.spotify.com. In browser developer tools, select Application (or Storage), then Cookies and open.spotify.com. Copy the sp_dc cookie value and paste it below. Treat it like a password.</div></PanelSectionRow>
                         <PanelSectionRow><TextField label="Spotify sp_dc cookie" bIsPassword bShowClearAction value={cookie} onChange={(event) => setCookie(event.target.value)} disabled={busy} /></PanelSectionRow>
@@ -372,7 +319,7 @@ export default function SpotifyAuth() {
                     </>}
                 </>
             )}
-            {saved && !loadingStatus && !saving && <PanelSectionRow><ButtonItem layout="below" onClick={forget} disabled={busy || browserPending}>Remove saved session</ButtonItem></PanelSectionRow>}
+            {saved && !loadingStatus && !saving && <PanelSectionRow><ButtonItem layout="below" onClick={forget} disabled={busy}>Remove saved session</ButtonItem></PanelSectionRow>}
             {message && <PanelSectionRow><div role="status">{message}</div></PanelSectionRow>}
         </PanelSection>
         <PanelSection title="LAN paste">

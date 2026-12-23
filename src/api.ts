@@ -203,11 +203,6 @@ export const connectSpotify = callable<[cookie: string], ActionResult & { persis
 export const getAuthStatus = callable<[], boolean>("get_auth_status");
 export const logoutSpotify = callable<[], ActionResult & { warning?: string }>("logout_spotify");
 
-export type SpotifyBrowserLoginStatus = {
-    status: "idle" | "pending" | "connected" | "cancelled" | "error";
-    error?: string;
-    persistent?: boolean;
-};
 export type SpotifyPasteServerUrl = {
     label: string;
     url: string;
@@ -232,9 +227,6 @@ export const startSpotifyPasteServer = callable<[], ActionResult & {
 export const stopSpotifyPasteServer = callable<[], ActionResult>(
     "stop_spotify_paste_server",
 );
-export const startSpotifyBrowserLogin = callable<[], ActionResult>("start_spotify_browser_login");
-export const getSpotifyBrowserLoginStatus = callable<[], SpotifyBrowserLoginStatus>("get_spotify_browser_login_status");
-export const cancelSpotifyBrowserLogin = callable<[], ActionResult>("cancel_spotify_browser_login");
 
 export const getSpotifySavedSessionStatus = callable<[], { saved: boolean; encrypted?: boolean; unencrypted?: boolean }>("get_spotify_saved_session_status");
 export const saveSpotifySessionUnencrypted = callable<[], ActionResult>("save_spotify_session_unencrypted");

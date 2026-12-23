@@ -81,13 +81,11 @@ Open solodeck in Decky's Quick Access tab to configure it.
 
 The Quick Access panel can browse your Spotify library, search, and start a track on the paired Soloist device using [SpotAPI](https://github.com/Aran404/SpotAPI). This is a separate connection from Soloist and does not require a Spotify Web API client ID. SpotAPI uses unofficial Spotify interfaces, which can change or rate-limit requests.
 
-**Browser sign-in:** Select **Sign in to Spotify** in the plugin settings and complete Spotify's login in the isolated browser window. The browser and its libraries are bundled with the plugin — no extra installation needed. If the window cannot open in Gaming Mode, try Desktop Mode. This flow still needs verification on a Steam Deck; manual connection is available if it does not work.
+**LAN paste page:** On a trusted private network, open **Settings → Pathfinder / Library** and select **Start temporary LAN paste page**. The **LAN paste** section shows a tab for each network interface; select one to see its link and QR code, then open the link on this PC or scan it from another device on the same network. Sign in to Spotify there and paste the resulting `sp_dc` cookie into the plugin. The page sends the cookie over unencrypted HTTP, so only use it on a network you trust; it closes after one paste.
 
 **Manual connection:** Sign in at `open.spotify.com` in a desktop browser. In developer tools, open **Application** (or **Storage**) → **Cookies** → `open.spotify.com`, copy the value of `sp_dc`, and paste it into the plugin. This cookie grants access to your account — treat it like a password.
 
 By default the session is kept only in memory. After signing in, you can optionally save an encrypted session protected by a password you choose; enter that password after a plugin or Steam restart to unlock it. The password is not stored — if you forget it, sign in and save a new session. This login does not change the Soloist pairing flow.
-
-**LAN paste page:** On a trusted private network, open **Settings → Pathfinder / Library** and select **Start temporary LAN paste page**. The **LAN paste** section shows a tab for each network interface; select one to see its link and QR code, then open the link on this PC or scan it from another device on the same network.
 
 Spotify catalogue and library data are cached by the panel for convenience. Disconnect the account in settings to clear its current session.
 

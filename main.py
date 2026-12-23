@@ -36,7 +36,6 @@ from spotapi import AsyncClient
 from spotapi_adapter import SpotAPIAdapterMixin
 from spotapi_playback import SpotAPIPlaybackMixin
 from spotify_paste_server import SpotifyPasteServerMixin
-from spotapi_browser_login import browser_login_cookie
 
 import decky
 
@@ -119,8 +118,6 @@ class Plugin(SpotAPIAdapterMixin, SpotAPIPlaybackMixin, SpotifyPasteServerMixin)
 
         self._spotify_session_cookie: str | None = None
         self._spotify_restore_lock = asyncio.Lock()
-        self._browser_login_task: asyncio.Task | None = None
-        self._browser_login_status = {"status": "idle"}
         self._init_spotify_paste_server()
 
     async def _main(self):
@@ -276,8 +273,6 @@ class Plugin(SpotAPIAdapterMixin, SpotAPIPlaybackMixin, SpotifyPasteServerMixin)
         return {"ok": True, "cookie": value}
 
     async def connect_spotify(self, cookie: str) -> dict:
-        if asyncio.current_task() is not self._browser_login_task:
-            self._browser_login_status = {"status": "idle"}
         result = await self._validate_spotify_cookie(cookie)
         if not result.get("ok"):
             return result
@@ -368,70 +363,19 @@ class Plugin(SpotAPIAdapterMixin, SpotAPIPlaybackMixin, SpotifyPasteServerMixin)
         except Exception:
             return {"ok": False, "error": "Could not remove the saved Spotify session."}
 
-    async def start_spotify_browser_login(self) -> dict:
-        """Launch an isolated Spotify sign-in and return immediately for UI polling."""
-        if self._browser_login_task and not self._browser_login_task.done():
-            return {"ok": False, "error": "Spotify sign-in is already running."}
-        browser_path = os.path.join(plugin_dir, "playwright-browsers")
-        if os.path.isdir(browser_path):
-            os.environ["PLAYWRIGHT_BROWSERS_PATH"] = browser_path
-        self._browser_login_status = {"status": "pending"}
-        self._browser_login_task = asyncio.create_task(self._run_spotify_browser_login())
-        return {"ok": True}
-
-    async def _run_spotify_browser_login(self) -> None:
-        try:
-            cookie = await browser_login_cookie()
-            result = await self.connect_spotify(cookie)
-            if result.get("ok"):
-                self._browser_login_status = {
-                    "status": "connected", "persistent": result.get("persistent", False)
-                }
-            else:
-                self._browser_login_status = {"status": "error", "error": result.get("error")}
-        except asyncio.CancelledError:
-            self._browser_login_status = {"status": "cancelled"}
-            raise
-        except TimeoutError:
-            self._browser_login_status = {"status": "error", "error": "Spotify sign-in timed out. Please try again."}
-        except Exception:
-            # Browser errors may include paths or credentials; never expose them.
-            self._browser_login_status = {"status": "error", "error": (
-                "Could not open Spotify sign-in. Try Desktop Mode and check that the "
-                "plugin's bundled browser is available, or use manual connection below."
-            )}
-
-    async def get_spotify_browser_login_status(self) -> dict:
-        return dict(self._browser_login_status)
-
-    async def cancel_spotify_browser_login(self) -> dict:
-        task = self._browser_login_task
-        if task is not None and not task.done():
-            task.cancel()
-            try:
-                await task
-            except asyncio.CancelledError:
-                pass
-            self._browser_login_status = {"status": "cancelled"}
-        return {"ok": True}
-
     async def logout_spotify(self) -> dict:
         await self._stop_spotify_paste_server()
-        await self.cancel_spotify_browser_login()
-        self._browser_login_status = {"status": "idle"}
         self._spotify_session_cookie = None
         await self._reset_spotify_client()
         await self._reset_player()
         return {"ok": True}
 
     async def _unload(self) -> None:
-        """Close an in-progress isolated sign-in when Decky unloads the plugin."""
         task = getattr(self, "_warm_task", None)
         if task is not None:
             task.cancel()
             await asyncio.gather(task, return_exceptions=True)
         await self._stop_spotify_paste_server()
-        await self.cancel_spotify_browser_login()
         self._spotify_session_cookie = None
         await self._reset_spotify_client()
         await self._reset_player()

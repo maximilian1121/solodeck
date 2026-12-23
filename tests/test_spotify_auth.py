@@ -1,4 +1,3 @@
-import asyncio
 import importlib.util
 import logging
 import sys
@@ -83,37 +82,6 @@ class SpotifyAuthTests(unittest.IsolatedAsyncioTestCase):
         self.open_client.side_effect = ValueError("expired")
         self.assertFalse((await self.plugin.unlock_spotify_session("pass"))["ok"])
         self.assertFalse(await self.plugin.get_auth_status())
-
-    async def test_browser_login_exposes_status_without_cookie(self):
-        with patch.object(main, "browser_login_cookie", AsyncMock(return_value="sp_dc=example")):
-            self.assertTrue((await self.plugin.start_spotify_browser_login())["ok"])
-            await self.plugin._browser_login_task
-        self.assertEqual(await self.plugin.get_spotify_browser_login_status(),
-                         {"status": "connected", "persistent": False})
-        self.assertNotIn("example", str(await self.plugin.get_spotify_browser_login_status()))
-
-    async def test_browser_login_cancel_and_failure(self):
-        entered = asyncio.Event()
-        async def waiting():
-            entered.set()
-            await asyncio.Event().wait()
-        with patch.object(main, "browser_login_cookie", waiting):
-            await self.plugin.start_spotify_browser_login()
-            await entered.wait()
-            self.assertFalse((await self.plugin.start_spotify_browser_login())["ok"])
-            await self.plugin.cancel_spotify_browser_login()
-        self.assertEqual((await self.plugin.get_spotify_browser_login_status())["status"], "cancelled")
-        with patch.object(main, "browser_login_cookie", AsyncMock(side_effect=RuntimeError("secret"))):
-            await self.plugin.start_spotify_browser_login()
-            await self.plugin._browser_login_task
-        status = await self.plugin.get_spotify_browser_login_status()
-        self.assertEqual(status["status"], "error")
-        self.assertNotIn("secret", str(status))
-
-    async def test_logout_resets_browser_status(self):
-        self.plugin._browser_login_status = {"status": "connected"}
-        await self.plugin.logout_spotify()
-        self.assertEqual((await self.plugin.get_spotify_browser_login_status())["status"], "idle")
 
 
 if __name__ == "__main__":
