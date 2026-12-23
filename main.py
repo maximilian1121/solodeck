@@ -21,6 +21,7 @@ import asyncio
 import json
 import shutil
 import signal
+import ssl
 import subprocess
 import tarfile
 import tempfile
@@ -30,6 +31,7 @@ import urllib.request
 from collections import deque
 
 
+import certifi
 from spotapi import AsyncClient
 from spotapi_adapter import SpotAPIAdapterMixin
 from spotapi_playback import SpotAPIPlaybackMixin
@@ -165,8 +167,38 @@ class Plugin(SpotAPIAdapterMixin, SpotAPIPlaybackMixin, SpotifyPasteServerMixin)
         return {
             "version": metadata.get("version"),
             "build_time": build_time,
+            "release_run": metadata.get("release_run"),
             "age_days": age_days,
         }
+
+    async def open_spotify_paste_link(self, url: str) -> dict:
+        status = await self.get_spotify_paste_status()
+        if not status.get("expires_in") or not any(
+            entry["url"] == url for entry in status.get("urls", [])
+        ):
+            return {"ok": False, "error": "This temporary link is no longer active."}
+
+        if not sys.platform.startswith("linux") or not shutil.which("xdg-open"):
+            return {"ok": False, "use_system_browser": True}
+
+        env = self._soloist_environment()
+        runtime_dir = env.get("XDG_RUNTIME_DIR")
+        if runtime_dir and os.path.exists(os.path.join(runtime_dir, "bus")):
+            env.setdefault("DBUS_SESSION_BUS_ADDRESS", f"unix:path={runtime_dir}/bus")
+        try:
+            process = await asyncio.create_subprocess_exec(
+                "xdg-open", url, env=env,
+                stdin=asyncio.subprocess.DEVNULL,
+                stdout=asyncio.subprocess.DEVNULL,
+                stderr=asyncio.subprocess.DEVNULL,
+            )
+            return_code = await asyncio.wait_for(process.wait(), timeout=1)
+        except asyncio.TimeoutError:
+            # Some desktop launchers stay alive while the browser is open.
+            return {"ok": True}
+        except OSError:
+            return {"ok": False, "use_system_browser": True}
+        return {"ok": True} if return_code == 0 else {"ok": False, "use_system_browser": True}
 
     # The config centre reads this on mount so the API key field is prefilled.
     async def get_config(self) -> dict:
@@ -439,7 +471,12 @@ class Plugin(SpotAPIAdapterMixin, SpotAPIPlaybackMixin, SpotifyPasteServerMixin)
                 # Download.
                 progress["status"] = DL_DOWNLOADING
                 decky.logger.info(f"Downloading soloist from {SOLOIST_RELEASE_URL}")
-                with urllib.request.urlopen(SOLOIST_RELEASE_URL, timeout=30) as resp:
+                tls = ssl.create_default_context()
+                # Decky's packaged Python can lack OpenSSL's default CA bundle.
+                # Preserve an explicitly configured trust store for private mirrors.
+                if not (os.environ.get("SSL_CERT_FILE") or os.environ.get("SSL_CERT_DIR")):
+                    tls.load_verify_locations(cafile=certifi.where())
+                with urllib.request.urlopen(SOLOIST_RELEASE_URL, timeout=30, context=tls) as resp:
                     total = resp.headers.get("content-length")
                     try:
                         progress["total"] = max(0, int(total)) if total else 0
@@ -488,7 +525,13 @@ class Plugin(SpotAPIAdapterMixin, SpotAPIPlaybackMixin, SpotifyPasteServerMixin)
             decky.logger.info(f"Soloist downloaded and installed to {final_bin}")
         except Exception as e:
             progress["status"] = DL_FAILED
-            progress["error"] = str(e)
+            if isinstance(getattr(e, "reason", e), ssl.SSLCertVerificationError):
+                progress["error"] = (
+                    "Soloist’s download certificate could not be verified. "
+                    "Check this PC’s clock and trusted CA certificates, then retry."
+                )
+            else:
+                progress["error"] = str(e)
             decky.logger.error(f"Soloist download failed: {e}")
 
     # --- soloist pairing ---------------------------------------------------

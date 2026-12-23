@@ -1,4 +1,4 @@
-import { Focusable, TextField } from "@decky/ui";
+import { Focusable, Tabs, TextField } from "@decky/ui";
 import type { ReactNode } from "react";
 import type { SpotifyBrowseItem, SpotifyContextTrack, SpotifySearchResults } from "../../api";
 import { quietMessageStyle } from "./explorerCache";
@@ -36,6 +36,12 @@ export default function SearchPanel({
                     {searchResults.error}
                 </div>
             )}
+            {searchResults?.ok && !searchLoading && !(
+                searchResults.tracks?.length ||
+                searchResults.playlists?.length ||
+                searchResults.albums?.length ||
+                searchResults.artists?.length
+            ) && <div style={quietMessageStyle}>No results found. Try a different search.</div>}
         </>
     );
     const browseRows = (items: SpotifyBrowseItem[] | undefined) =>
@@ -51,7 +57,6 @@ export default function SearchPanel({
 
     const tabContent: Record<SearchTab, ReactNode> = {
         all: <>
-            {status}
             {searchResults?.tracks?.map((item, position) => renderTrackButton({ item, position }))}
             {browseRows([
                 ...(searchResults?.playlists ?? []),
@@ -59,10 +64,10 @@ export default function SearchPanel({
                 ...(searchResults?.albums ?? []),
             ])}
         </>,
-        tracks: <>{status}{searchResults?.tracks?.map((item, position) => renderTrackButton({ item, position }))}</>,
-        albums: <>{status}{browseRows(searchResults?.albums)}</>,
-        artists: <>{status}{browseRows(searchResults?.artists)}</>,
-        playlists: <>{status}{browseRows(searchResults?.playlists)}</>,
+        tracks: searchResults?.tracks?.map((item, position) => renderTrackButton({ item, position })),
+        albums: browseRows(searchResults?.albums),
+        artists: browseRows(searchResults?.artists),
+        playlists: browseRows(searchResults?.playlists),
     };
 
     return (
@@ -80,34 +85,24 @@ export default function SearchPanel({
                     }}
                 />
             </Focusable>
-            <div role="tablist" aria-label="Search result types" style={{ display: "flex", flex: "0 0 auto", minWidth: 0, overflowX: "auto", overflowY: "hidden", gap: "4px", padding: "8px 0" }}>
-                {tabs.map((tab) => {
-                    const selected = activeTab === tab.id;
-                    return (
-                        <Focusable
-                            key={tab.id}
-                            role="tab"
-                            aria-selected={selected}
-                            onActivate={() => onShowTab(tab.id)}
-                            style={{ flex: "0 0 auto", borderRadius: "4px", background: selected ? "rgba(255,255,255,0.14)" : "transparent", color: selected ? "#fff" : "var(--gpColor-Grey)", padding: "7px 12px", fontSize: "14px", fontWeight: selected ? 600 : 500 }}
-                        >
-                            {tab.title}
-                        </Focusable>
-                    );
-                })}
-            </div>
-            <div
-                role="tabpanel"
-                aria-label={`${tabs.find((tab) => tab.id === activeTab)?.title ?? "All"} search results`}
-                style={{ flex: "1 1 0", minHeight: 0, minWidth: 0, overflowY: "auto", overflowX: "hidden", overscrollBehavior: "contain", paddingBottom: "20px" }}
-            >
-                {searchResults?.ok && !searchLoading && !(
-                    searchResults.tracks?.length ||
-                    searchResults.playlists?.length ||
-                    searchResults.albums?.length ||
-                    searchResults.artists?.length
-                ) && <div style={quietMessageStyle}>No results found. Try a different search.</div>}
-                {tabContent[activeTab]}
+            <div style={{ flex: "1 1 0", minHeight: 0, minWidth: 0 }}>
+                <Tabs
+                    activeTab={activeTab}
+                    autoFocusContents={false}
+                    onShowTab={(id: string) => {
+                        const tab = tabs.find((entry) => entry.id === id);
+                        if (tab) onShowTab(tab.id);
+                    }}
+                    tabs={tabs.map((tab) => ({
+                        ...tab,
+                        content: (
+                            <Focusable flow-children="vertical" style={{ paddingBottom: "20px" }}>
+                                {status}
+                                {tabContent[tab.id]}
+                            </Focusable>
+                        ),
+                    }))}
+                />
             </div>
         </div>
     );

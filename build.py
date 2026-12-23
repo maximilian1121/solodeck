@@ -19,7 +19,7 @@ subprocess.run(['pnpm', 'build'], check=True)
 subprocess.run([
     sys.executable, '-m', 'pip', 'install',
     'spotapi==2.1.0', 'playwright==1.55.0', 'greenlet==3.2.4',
-    'cryptography==46.0.5', 'cffi==2.1.1',
+    'cryptography==46.0.5', 'cffi==2.1.1', 'certifi==2026.11.20',
     '--target=./py_modules',
     '--upgrade',
     '--platform=manylinux2014_x86_64',
@@ -93,7 +93,7 @@ subprocess.run([
 
 # 3. Safely extract metadata (name & version) for zip naming
 plugin_name = "solodeck"
-plugin_base_version = "1.0"
+plugin_base_version = "2.0"
 
 if os.path.exists("plugin.json"):
     try:
@@ -113,7 +113,7 @@ if os.path.exists("package.json"):
     except Exception as e:
         print(f"Warning: Could not parse package.json for naming: {e}")
 
-# The plugin version is just the package version (e.g. "1.0").
+# The plugin version comes from package.json.
 # soloist is NOT bundled and NOT versioned here: it is downloaded at runtime
 # by the plugin itself, so the plugin build number never depends on soloist.
 plugin_version = plugin_base_version
@@ -135,7 +135,7 @@ with zipfile.ZipFile(zip_filename, "w") as file:
     #    single top-level folder inside the zip, e.g. "solodeck/plugin.json".
     #    This mirrors the layout produced by the official decky CLI.
     files_needed = [
-        'package.json', 'plugin.json', 'main.py', 'spotapi_adapter.py', 'spotapi_playback.py', 'spotify_paste_server.py', 'spotapi_browser_login.py', 'spotify_password_store.py', 'README.md', 'LICENSE', 'LICENSE.md'
+        'package.json', 'plugin.json', 'main.py', 'spotapi_adapter.py', 'spotapi_playback.py', 'lrcmux_lyrics.py', 'spotify_paste_server.py', 'spotapi_browser_login.py', 'spotify_password_store.py', 'README.md', 'LICENSE', 'LICENSE.md'
     ]
     for filename in files_needed:
         if not os.path.exists(filename):
@@ -145,6 +145,8 @@ with zipfile.ZipFile(zip_filename, "w") as file:
             # Bake the plugin version and the build time into the packaged file
             package_metadata["version"] = plugin_version
             package_metadata["build_time"] = build_time
+            if os.environ.get("GITHUB_RUN_NUMBER"):
+                package_metadata["release_run"] = int(os.environ["GITHUB_RUN_NUMBER"])
             file.writestr(archive_name, json.dumps(package_metadata, indent=2) + "\n",
                           compress_type=zipfile.ZIP_DEFLATED)
         else:

@@ -1,6 +1,6 @@
 import { ButtonItem, PanelSection, PanelSectionRow, TextField } from "@decky/ui";
 import { useEffect, useState } from "react";
-import { QRCodeSVG } from "qrcode.react";
+import SpotifyPasteLinks from "./SpotifyPasteLinks";
 import {
     cancelSpotifyBrowserLogin,
     connectSpotify,
@@ -203,7 +203,6 @@ export default function SpotifyAuth() {
                     urls: result.urls,
                     expires_in: result.expires_in,
                 });
-                setPasteMessage("Open this address on a trusted device on the same network.");
             } else {
                 setPasteMessage(result.error ?? "Could not start the temporary paste page.");
             }
@@ -327,12 +326,8 @@ export default function SpotifyAuth() {
         finally { setBusy(false); }
     };
 
-    const pasteUrls = pasteServer.urls ?? [];
-    const allPasteUrls = pasteServer.url && !pasteUrls.some((entry) => entry.url === pasteServer.url)
-        ? [{ label: "Primary address", url: pasteServer.url }, ...pasteUrls]
-        : pasteUrls;
-
     return (
+        <>
         <PanelSection title="Spotify account">
             {loadingStatus ? (
                 <PanelSectionRow><div>Checking Spotify connection...</div></PanelSectionRow>
@@ -379,78 +374,37 @@ export default function SpotifyAuth() {
             )}
             {saved && !loadingStatus && !saving && <PanelSectionRow><ButtonItem layout="below" onClick={forget} disabled={busy || browserPending}>Remove saved session</ButtonItem></PanelSectionRow>}
             {message && <PanelSectionRow><div role="status">{message}</div></PanelSectionRow>}
+        </PanelSection>
+        <PanelSection title="LAN paste">
             <PanelSectionRow>
                 <div
                     role="alert"
                     style={{
                         width: "100%",
                         boxSizing: "border-box",
-                        border: "3px solid #ff3b30",
+                        borderLeft: "3px solid #ff766f",
                         borderRadius: "4px",
                         background: "rgba(255, 59, 48, 0.18)",
                         color: "#ff766f",
                         padding: "12px",
-                        fontWeight: 700,
                         lineHeight: 1.35,
                     }}
                 >
-                    <div style={{ fontSize: "16px", marginBottom: "8px" }}>
-                        DO NOT DO THIS ON A NETWORK YOU DO NOT FULLY TRUST.
-                        THIS IS PURE HTTP.
-                    </div>
-                    <div style={{ fontWeight: 500 }}>
-                        The temporary page sends your Spotify session cookie
-                        unencrypted over the local network. Anyone able to
-                        monitor that network could steal your account session.
-                        Use only a trusted private network; never use public or
-                        shared Wi-Fi. The page closes after one successful paste
-                        or when its timer expires.
-                    </div>
+                    <strong>Use only a trusted private network.</strong> The page sends your
+                    Spotify session cookie over unencrypted HTTP. Anyone monitoring the
+                    network could steal your session. The page closes after one paste or
+                    when the timer expires.
                 </div>
             </PanelSectionRow>
             {pasteServer.running && pasteServer.url ? (
                 <>
                     <PanelSectionRow>
-                        <div style={{ width: "100%" }}>
-                            <div style={{ fontWeight: 600, marginBottom: "6px" }}>
-                                Temporary paste page is active
-                            </div>
-                            <div style={{ marginBottom: "8px" }}>
-                                On a trusted device already signed in to Spotify,
-                                copy the <code>sp_dc</code> cookie from the desktop
-                browser&apos;s developer tools (Application or Storage → Cookies
-                → open.spotify.com). Then scan this QR code or open one of the
-                addresses below on that device and paste the cookie. Clear its
-                clipboard afterwards.
-                            </div>
-                            <div style={{ display: "flex", justifyContent: "center", padding: "10px", background: "white", borderRadius: "4px" }}>
-                                <QRCodeSVG value={pasteServer.url} size={164} aria-label="Temporary Spotify cookie paste page address" />
-                            </div>
-                            {allPasteUrls
-                                .filter((entry) => entry.url.startsWith("http://"))
-                                .map((entry) => (
-                                    <div key={`${entry.label}-${entry.url}`} style={{ marginTop: "6px", overflowWrap: "anywhere", fontSize: "12px" }}>
-                                        <a
-                                            href={entry.url}
-                                            target="_blank"
-                                            rel="noreferrer"
-                                            style={{ color: "var(--gpColor-Blue, #66c0f4)" }}
-                                        >
-                                            {entry.label}: {entry.url}
-                                        </a>
-                                    </div>
-                                ))}
-                            {pasteServer.expires_in !== undefined && (
-                                <div style={{ marginTop: "6px" }}>
-                                    Expires in about {Math.max(0, Math.ceil(pasteServer.expires_in / 60))} minute(s).
-                                </div>
-                            )}
-                        </div>
-                    </PanelSectionRow>
-                    <PanelSectionRow>
                         <ButtonItem layout="below" onClick={stopPasteServer} disabled={pasteBusy}>
                             {pasteBusy ? "Stopping..." : "Stop temporary paste page"}
                         </ButtonItem>
+                    </PanelSectionRow>
+                    <PanelSectionRow>
+                        <SpotifyPasteLinks status={pasteServer} />
                     </PanelSectionRow>
                 </>
             ) : (
@@ -460,14 +414,9 @@ export default function SpotifyAuth() {
                     </ButtonItem>
                 </PanelSectionRow>
             )}
-            <PanelSectionRow>
-                <div style={{ fontSize: "13px" }}>
-                    Sign in on a separate device first. This page only transfers
-                    the cookie to SoloDeck; it does not save the cookie on that device.
-                </div>
-            </PanelSectionRow>
             {pasteMessage && <PanelSectionRow><div role="status">{pasteMessage}</div></PanelSectionRow>}
         </PanelSection>
+        </>
     );
 }
 

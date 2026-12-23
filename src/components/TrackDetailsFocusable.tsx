@@ -151,12 +151,17 @@ function getLargestCoverUrl(item: TrackItem): string {
     );
 }
 
+export const QUEUE_ROW_PROGRESS = "--solodeck-queue-progress";
+const queueProgress = `var(${QUEUE_ROW_PROGRESS}, 0)`;
+const queueHeight = `calc(2.375rem + 2.375rem * ${queueProgress})`;
+
 export default function TrackDetailsFocusable({
     item,
     subtitle,
     mode = "tall",
     animateIn = false,
     promoting = false,
+    onQueueFocusChange,
     onSecondaryButton,
 }: {
     item: TrackItem;
@@ -164,18 +169,30 @@ export default function TrackDetailsFocusable({
     mode?: "small" | "tall";
     animateIn?: boolean;
     promoting?: boolean;
+    onQueueFocusChange?: (row: HTMLDivElement, focused: boolean) => void;
     onSecondaryButton?: (event: GamepadEvent) => void;
 }) {
     const [focused, setFocused] = useState(false);
+    const rowRef = useRef<HTMLDivElement>(null);
     const contentRef = useRef<HTMLDivElement>(null);
     const coverRef = useRef<HTMLImageElement>(null);
     const subtitleRef = useRef<HTMLDivElement>(null);
     const progress = mode === "tall" || focused ? 1 : 0;
     const minHeight = 2.375 + 2.375 * progress;
-    const verticalPadding = 2 + 6 * progress;
-    const coverSize = 2 + 2 * progress;
     const queueRow = mode === "small";
-    const queueContentHeight = 2.375 + 2.375 * progress;
+    const managedQueueHeight = queueRow && onQueueFocusChange !== undefined;
+    const rowHeight = managedQueueHeight ? queueHeight : `${minHeight}rem`;
+    const verticalPadding = managedQueueHeight ? `calc(2px + 6px * ${queueProgress})` : `${2 + 6 * progress}px`;
+    const coverSize = managedQueueHeight ? `calc(2rem + 2rem * ${queueProgress})` : `${2 + 2 * progress}rem`;
+    const subtitleHeight = managedQueueHeight ? `calc(1.5em * ${queueProgress})` : `${1.5 * progress}em`;
+
+    function updateFocus(next: boolean) {
+        if (managedQueueHeight && rowRef.current) {
+            onQueueFocusChange?.(rowRef.current, next);
+        } else {
+            setFocused(next);
+        }
+    }
     const providedTitle = (
         item.decorations?.identity?.name ??
         item.name ??
@@ -284,15 +301,15 @@ export default function TrackDetailsFocusable({
         return () => animations.forEach((animation) => animation.cancel());
     }, [animateIn, promoting, item.uri]);
 
-    return (
+    const field = (
         <Field
             focusable
             highlightOnFocus
             padding="none"
             childrenLayout="below"
             spacingBetweenLabelAndChild="none"
-            onGamepadFocus={() => setFocused(true)}
-            onGamepadBlur={() => setFocused(false)}
+            onGamepadFocus={() => updateFocus(true)}
+            onGamepadBlur={() => updateFocus(false)}
             onSecondaryButton={onSecondaryButton}
             onSecondaryActionDescription={
                 onSecondaryButton ? "Options" : undefined
@@ -301,16 +318,13 @@ export default function TrackDetailsFocusable({
             <div
                 style={{
                     width: "100%",
-                    height: queueRow
-                        ? `${focused ? 4.75 : 2.375}rem`
-                        : undefined,
-                    minHeight: queueRow
-                        ? `${focused ? 4.75 : 2.375}rem`
-                        : `${minHeight}rem`,
+                    height: queueRow ? rowHeight : undefined,
+                    minHeight: rowHeight,
+                    flexShrink: queueRow ? 0 : undefined,
                     display: "flex",
                     alignItems: "center",
                     overflow: "hidden",
-                    transition: queueRow
+                    transition: queueRow && !managedQueueHeight
                         ? "height 220ms ease, min-height 220ms ease"
                         : undefined,
                 }}
@@ -321,30 +335,27 @@ export default function TrackDetailsFocusable({
                         display: "flex",
                         flexDirection: "row",
                         gap: "8px",
-                        alignItems: progress < 1 ? "center" : "flex-start",
+                        alignItems: managedQueueHeight || progress < 1 ? "center" : "flex-start",
                         boxSizing: "border-box",
-                        height: queueRow
-                            ? `${queueContentHeight}rem`
-                            : undefined,
+                        height: queueRow ? rowHeight : undefined,
                         minHeight: queueRow ? undefined : `${minHeight}rem`,
                         minWidth: 0,
-                        padding: `${verticalPadding}px 8px`,
+                        padding: `${verticalPadding} 8px`,
                         overflow: "hidden",
                         width: "100%",
-                        transition:
-                            "height 220ms ease, padding 220ms ease",
+                        transition: managedQueueHeight ? undefined : "height 220ms ease, padding 220ms ease",
                     }}
                 >
                     {coverUrl && (
                         <img
                             ref={coverRef}
                             style={{
-                                width: `${coverSize}rem`,
-                                height: `${coverSize}rem`,
+                                width: coverSize,
+                                height: coverSize,
                                 borderRadius: "2px",
                                 objectFit: "cover",
                                 flexShrink: 0,
-                                transition: "width 220ms ease, height 220ms ease",
+                                transition: managedQueueHeight ? undefined : "width 220ms ease, height 220ms ease",
                             }}
                             src={coverUrl}
                             alt=""
@@ -368,21 +379,22 @@ export default function TrackDetailsFocusable({
                                 ref={subtitleRef}
                                 style={{
                                     overflow: "hidden",
-                                    transition: "max-height 220ms ease",
-                                    maxHeight: `${1.5 * progress}em`,
+                                    transition: managedQueueHeight ? undefined : "max-height 220ms ease",
+                                    maxHeight: subtitleHeight,
                                 }}
                             >
                                 <OverflowMarquee
                                     text={subtitle ?? creators}
                                     style={{
-                                        opacity: progress,
-                                        maxHeight: `${1.5 * progress}em`,
-                                        transform: `translateY(${(progress - 1) * 100}%)`,
+                                        opacity: managedQueueHeight ? queueProgress : progress,
+                                        maxHeight: subtitleHeight,
+                                        transform: managedQueueHeight
+                                            ? `translateY(calc((${queueProgress} - 1) * 100%))`
+                                            : `translateY(${(progress - 1) * 100}%)`,
                                         fontStyle: "italic",
                                         fontSize: "0.9rem",
                                         fontWeight: "normal",
-                                        transition:
-                                            "opacity 220ms ease, transform 220ms ease",
+                                        transition: managedQueueHeight ? undefined : "opacity 220ms ease, transform 220ms ease",
                                     }}
                                 />
                             </div>
@@ -391,5 +403,29 @@ export default function TrackDetailsFocusable({
                 </div>
             </div>
         </Field>
+    );
+
+    if (!managedQueueHeight) return field;
+
+    // Keep the layout box outside Steam's Field. Its internal focus wrapper
+    // can clip growing content without increasing the space the row takes up.
+    return (
+        <div
+            ref={rowRef}
+            onFocusCapture={() => updateFocus(true)}
+            onBlurCapture={(event) => {
+                if (!event.currentTarget.contains(event.relatedTarget)) updateFocus(false);
+            }}
+            style={{
+                width: "100%",
+                height: queueHeight,
+                minHeight: queueHeight,
+                flexShrink: 0,
+                overflow: "clip",
+                overflowAnchor: "none",
+            }}
+        >
+            {field}
+        </div>
     );
 }

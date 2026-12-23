@@ -12,6 +12,7 @@ import {
     FaCompactDisc,
     FaChevronLeft,
     FaChevronRight,
+    FaCog,
     FaHome,
     FaMusic,
     FaPlay,
@@ -31,6 +32,7 @@ import {
     type SpotifySearchResults,
 } from "../../api";
 import { type TrackItem } from "../TrackDetailsFocusable";
+import { openSoloDeckSettings } from "../ConfigPage";
 import { CollectionHeader } from "../library/CollectionHeader";
 import BrowsePage from "../library/BrowsePage";
 import HomePage from "./HomePage";
@@ -57,6 +59,13 @@ import {
 } from "../playbackSnapshot";
 
 type BrowseNav = "reset" | "push" | "keep";
+
+const SettingsBrowseItem: SpotifyBrowseItem = {
+    uri: "solodeck:settings",
+    name: "Settings",
+    entity_type: "home",
+    image_url: null,
+};
 
 export default function SpotifyLibraryPage({
     onBack,
@@ -1162,6 +1171,13 @@ export default function SpotifyLibraryPage({
                             browseItem?.uri === SearchBrowseItem.uri,
                             libraryScrollRef,
                             SearchBrowseItem.icon,
+                        )}
+                        {renderBrowseButton(
+                            SettingsBrowseItem,
+                            openSoloDeckSettings,
+                            false,
+                            libraryScrollRef,
+                            <FaCog aria-hidden="true" />,
                         )}
                         {renderFocusableHeading("Playlists", libraryScrollRef, {
                             fontSize: "14px",

@@ -311,7 +311,7 @@ class SpotAPIPlaybackMixin:
         try:
             async with self._spotapi_catalogue() as (client, _):
                 lyrics = await LyricsClient(client).get(uri)
-            return {
+            result = {
                 "ok": True,
                 "sync_type": lyrics.sync_type,
                 "language": lyrics.language,
@@ -321,10 +321,27 @@ class SpotAPIPlaybackMixin:
                         "start_time_ms": line.start_time_ms,
                         "end_time_ms": line.end_time_ms,
                         "words": line.words,
+                        "syllables": [
+                            {"start_time_ms": syllable.start_time_ms, "num_chars": syllable.num_chars}
+                            for syllable in line.syllables
+                        ],
                     }
                     for line in lyrics.lines
                 ],
             }
         except Exception as error:
             self._spotapi_log_failure("lyrics", error)
-            return {"ok": False, "error": "Lyrics are unavailable for this track."}
+            result = {"ok": False, "error": "Lyrics are unavailable for this track."}
+
+        if not any(line["syllables"] for line in result.get("lines", [])):
+            try:
+                from lrcmux_lyrics import fetch_lrcmux_lyrics
+
+                track = await self.get_track_metadata(uri)
+                if track:
+                    fallback = await asyncio.to_thread(fetch_lrcmux_lyrics, track)
+                    if fallback:
+                        return fallback
+            except Exception as error:
+                decky.logger.debug(f"lrcmux lyrics unavailable ({type(error).__name__})")
+        return result

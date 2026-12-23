@@ -3,12 +3,14 @@ import asyncio
 import importlib.util
 import io
 import logging
+import ssl
 import sys
 import tarfile
 import tempfile
 import threading
 import types
 import unittest
+import urllib.error
 from pathlib import Path
 from unittest.mock import patch
 
@@ -23,6 +25,23 @@ spec.loader.exec_module(main)
 
 
 class DownloadTests(unittest.IsolatedAsyncioTestCase):
+    def test_download_uses_verified_tls(self):
+        error = urllib.error.URLError(ssl.SSLCertVerificationError("untrusted issuer"))
+        with (
+            tempfile.TemporaryDirectory() as directory,
+            patch.object(main, "_soloist_root", return_value=directory),
+            patch.object(main.urllib.request, "urlopen", side_effect=error) as request,
+        ):
+            plugin = main.Plugin()
+            plugin._download_soloist_sync(plugin._download_progress)
+            context = request.call_args.kwargs["context"]
+            self.assertEqual(context.verify_mode, ssl.CERT_REQUIRED)
+            self.assertTrue(context.check_hostname)
+            self.assertGreater(context.cert_store_stats()["x509_ca"], 0)
+            self.assertEqual(plugin._download_progress["status"], main.DL_FAILED)
+            self.assertIn("certificate could not be verified", plugin._download_progress["error"])
+            self.assertEqual(list(Path(directory).iterdir()), [])
+
     async def test_progress_is_available_during_a_blocking_download(self):
         archive = io.BytesIO()
         with tarfile.open(fileobj=archive, mode="w:gz") as tar:

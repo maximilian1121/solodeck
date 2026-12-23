@@ -197,9 +197,9 @@ class SpotifyPasteServerMixin:
         return (
             "<!doctype html><html lang=\"en\"><meta charset=\"utf-8\">"
             "<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">"
-            "<title>SoloDeck Spotify sign-in</title>"
+            "<title>solodeck Spotify sign-in</title>"
             "<body style=\"font:18px system-ui;max-width:680px;margin:2rem auto;padding:0 1rem;background:#111;color:#fff\">"
-            "<h1>Connect Spotify to SoloDeck</h1>"
+            "<h1>Connect Spotify to solodeck</h1>"
             "<div role=\"alert\" style=\"border:4px solid #ff3737;background:#300;padding:1rem;font-weight:800;font-size:1.2rem\">"
             "DO NOT USE THIS ON A NETWORK YOU DO NOT FULLY TRUST. THIS IS PURE HTTP. "
             "Your Spotify session cookie is sent unencrypted and may be captured by anyone on this network."
@@ -320,7 +320,7 @@ class SpotifyPasteServerMixin:
                                         page = (
                                             "<!doctype html><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">"
                                             "<title>Spotify connected</title><body style=\"font:18px system-ui;background:#111;color:#fff;padding:2rem\">"
-                                            "<h1>Spotify connected</h1><p>SoloDeck accepted the session. You can close this page.</p></body>"
+                                            "<h1>Spotify connected</h1><p>solodeck accepted the session. You can close this page.</p></body>"
                                         )
                                     else:
                                         status = "410 Gone"

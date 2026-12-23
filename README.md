@@ -60,10 +60,23 @@ protected by a password you choose. Enter that password after a plugin or Steam
 restart to unlock it; the password is not stored. If you forget it, sign in and
 save a new session. This login does not change the Soloist pairing flow.
 
+On a trusted private network, open **Settings → Pathfinder / Library** and
+select **Start temporary LAN paste page**. The **LAN paste** section shows a
+tab for each network interface. Select an interface to see its link and QR
+code. Select the link to open it on this PC, or scan the QR code from
+another device on the same network.
+
 Spotify catalogue and library data are cached by the panel for convenience.
 Disconnect the account in settings to clear its current session. The bundled
 SpotAPI dependency is GPL-3.0; its license is included with the dependency in
 the plugin package.
+
+### Timed lyrics
+
+When Spotify lacks syllable timestamps, solodeck sends the track title,
+artist, and duration to [lrcmux](https://lrcmux.dev/) to look for word-level
+timing from Deezer or KuGou. No API key is required. If lrcmux is unavailable
+or its result does not match the recording, solodeck keeps the Spotify result.
 
 ## The daemon
 
@@ -109,15 +122,24 @@ python3 build.py
 ```
 
 `build.py` compiles the frontend and packages the plugin into
-`solodeck-v<version>.zip`. The plugin version is just the package version
-(e.g. `1.0`) — it is **not** tied to a soloist build, because soloist is
-downloaded separately at runtime. The archive does not contain a soloist
-binary.
+`solodeck-v<version>.zip` using the version from `package.json`. solodeck
+downloads Soloist separately at runtime.
 
 Every push to `main` triggers a GitHub Actions build and creates a GitHub
 Release with the packaged plugin ZIP attached. Each release has a unique
 `main-<run>-<commit>` tag; the plugin version inside the ZIP remains the
 version from `package.json`.
+
+## Updating in Decky
+
+Open solodeck from the Decky tab or select **Settings** below **Search** in
+the library sidebar. In **General**, go to **solodeck updates**. Select
+**Check for updates**, then **Install update** if a newer GitHub build is
+available. Confirm the installation in Decky's prompt. Decky downloads,
+installs, and reloads solodeck.
+
+**General → Quick Access Menu** also has a **Hide Steam Soundtracks tab**
+toggle. Reopen Quick Access to apply the change.
 
 ## Deploying
 

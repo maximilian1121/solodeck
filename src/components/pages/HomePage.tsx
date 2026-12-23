@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import overlayImage from "../../overlay.png";
-import { getTrackMetadata, type SpotifyLyrics } from "../../api";
+import { getTrackMetadata, type SpotifyLyricLine, type SpotifyLyrics } from "../../api";
 import {
     getPlaybackProgressSnapshot,
     getPlaybackSnapshot,
@@ -8,6 +8,30 @@ import {
     subscribePlaybackSnapshot,
 } from "../playbackSnapshot";
 import { coverQuality, getTrackPalette, largestCoverUrl, loadTrackLyrics, precacheTrack } from "./homePrecache";
+
+function splitTimedText(line: SpotifyLyricLine) {
+    const timings = line.syllables?.length ? line.syllables : line.word_timings;
+    if (!timings?.length) return null;
+    const count = timings.reduce((sum, timing) => sum + timing.num_chars, 0);
+    const characters = Array.from(line.words);
+    const useCodePoints = count === characters.length;
+    if (!useCodePoints && count !== line.words.length) return null;
+
+    let offset = 0;
+    let previousTime = line.start_time_ms;
+    const segments: { text: string; startMs: number }[] = [];
+    for (const { start_time_ms: startMs, num_chars: length } of timings) {
+        if (!Number.isInteger(length) || length < 0 || !Number.isFinite(startMs) || startMs < previousTime) {
+            return null;
+        }
+        const end = offset + length;
+        const text = useCodePoints ? characters.slice(offset, end).join("") : line.words.slice(offset, end);
+        if (text) segments.push({ text, startMs });
+        offset = end;
+        previousTime = startMs;
+    }
+    return segments.length ? segments : null;
+}
 
 export default function HomePage() {
     const playback = useSyncExternalStore(
@@ -41,6 +65,9 @@ export default function HomePage() {
     const covers = track?.decorations?.visual_identity?.cover ?? [];
     const selectedCover = largestCoverUrl(track);
     const coverUrl = uri && coverUpgrade?.uri === uri ? coverUpgrade.url : selectedCover;
+    const timedText = useMemo(() => lyrics?.lines?.map(splitTimedText) ?? [], [lyrics]);
+    const hasTimedText = useMemo(() => timedText.some(Boolean), [timedText]);
+    const isSynced = hasTimedText || lyrics?.sync_type === "LINE_SYNCED" || lyrics?.sync_type === "SYLLABLE_SYNCED" || lyrics?.sync_type === "WORD_SYNCED";
 
     useEffect(() => {
         let active = true;
@@ -66,16 +93,15 @@ export default function HomePage() {
     }, [playback.upcomingTracks]);
 
     useEffect(() => {
-        const elapsed = progress.isPlaying
-            ? Math.max(0, Date.now() - progress.timestampMs)
-            : 0;
-        setPositionMs(
-            Math.min(
-                progress.durationMs || Number.MAX_SAFE_INTEGER,
-                progress.positionMs + elapsed,
-            ),
-        );
-    }, [progress]);
+        function updatePosition() {
+            const elapsed = progress.isPlaying ? Math.max(0, Date.now() - progress.timestampMs) : 0;
+            setPositionMs(Math.min(progress.durationMs || Number.MAX_SAFE_INTEGER, progress.positionMs + elapsed));
+        }
+        updatePosition();
+        if (!progress.isPlaying || !hasTimedText) return;
+        const timer = window.setInterval(updatePosition, 50);
+        return () => window.clearInterval(timer);
+    }, [progress, hasTimedText]);
 
     useEffect(() => {
         let active = true;
@@ -126,14 +152,14 @@ export default function HomePage() {
 
     const activeIndex = useMemo(() => {
         const lines = lyrics?.lines ?? [];
-        if (lyrics?.sync_type !== "LINE_SYNCED") return -1;
+        if (!isSynced) return -1;
         let found = -1;
         for (let index = 0; index < lines.length; index += 1) {
             if (lines[index].start_time_ms <= positionMs) found = index;
             else break;
         }
         return found;
-    }, [lyrics, positionMs]);
+    }, [lyrics, isSynced, positionMs]);
 
     useEffect(() => {
         const container = lyricsContainerRef.current;
@@ -146,11 +172,10 @@ export default function HomePage() {
     }, [activeIndex]);
 
     const visibleLines = lyrics?.lines ?? [];
-    const isSynced = lyrics?.sync_type === "LINE_SYNCED";
 
     return (
         <main
-            aria-label="Solodeck home"
+            aria-label="solodeck home"
             style={{
                 boxSizing: "border-box",
                 width: "100%",
@@ -209,6 +234,7 @@ export default function HomePage() {
                 <section
                     ref={lyricsContainerRef}
                     aria-label="Lyrics"
+                    dir={lyrics?.is_rtl ? "rtl" : undefined}
                     aria-live="polite"
                     onWheel={(event) => event.preventDefault()}
                     onTouchMove={(event) => event.preventDefault()}
@@ -235,29 +261,46 @@ export default function HomePage() {
                 ) : visibleLines.length ? (
                     <>
                     <div aria-hidden="true" style={{ flex: "0 0 max(0px, calc(50% - 64px))" }} />
-                    {visibleLines.map((line, index) => (
-                        <div
-                            key={`${line.start_time_ms}-${index}`}
-                            ref={index === activeIndex ? activeLineRef : undefined}
-                            style={{
-                                textAlign: "center",
-                                fontSize: "22px",
-                                lineHeight: 1.25,
-                                fontWeight: 600,
-                                color: "#fff",
-                                opacity: !isSynced || activeIndex < 0 || Math.abs(index - activeIndex) <= 3 ? 1 : 0.32,
-                                textShadow: index === activeIndex ? "0 0 4px rgba(255,255,255,0.32)" : "0 1px 5px rgba(0,0,0,0.28)",
-                                background: "transparent",
-                                borderRadius: "10px",
-                                padding: "8px 12px",
-                                filter: index === activeIndex ? "drop-shadow(0 0 4px rgba(255,255,255,0.22))" : "none",
-                                transition: "opacity 220ms linear, filter 220ms linear",
-                                overflowWrap: "anywhere",
-                            }}
-                        >
-                            {line.words || "♪"}
+                    {visibleLines.map((line, index) => {
+                        const active = index === activeIndex;
+                        const segments = timedText[index];
+                        const highlightLine = active && !segments;
+                        return (
+                            <div
+                                key={`${line.start_time_ms}-${index}`}
+                                ref={active ? activeLineRef : undefined}
+                                style={{
+                                    textAlign: "center",
+                                    fontSize: "22px",
+                                    lineHeight: 1.25,
+                                    fontWeight: 600,
+                                    color: "#fff",
+                                    opacity: !isSynced || activeIndex < 0 || Math.abs(index - activeIndex) <= 3 ? 1 : 0.32,
+                                    textShadow: highlightLine ? "0 0 4px rgba(255,255,255,0.32)" : "0 1px 5px rgba(0,0,0,0.28)",
+                                    background: "transparent",
+                                    borderRadius: "10px",
+                                    padding: "8px 12px",
+                                    filter: highlightLine ? "drop-shadow(0 0 4px rgba(255,255,255,0.22))" : "none",
+                                    transition: "opacity 220ms linear, filter 220ms linear",
+                                    overflowWrap: "anywhere",
+                                }}
+                            >
+                                {segments
+                                    ? segments.map(({ text, startMs }, segmentIndex) => {
+                                        const highlighted = active && positionMs >= startMs;
+                                        return (
+                                            <span key={segmentIndex} style={{
+                                                opacity: highlighted ? 1 : 0.55,
+                                                textShadow: highlighted ? "0 0 6px rgba(255,255,255,0.55)" : undefined,
+                                            }}>
+                                                {text}
+                                            </span>
+                                        );
+                                })
+                                : line.words || "♪"}
                         </div>
-                    ))}
+                        );
+                    })}
                     <div aria-hidden="true" style={{ flex: "0 0 max(0px, calc(50% - 64px))" }} />
                     </>
                 ) : (

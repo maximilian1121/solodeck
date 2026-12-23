@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Self-contained Solodeck installer / updater.
+"""Self-contained solodeck installer / updater.
 
 Downloads the latest pre-built plugin zip from GitHub Releases and installs it
 into Decky Loader on this machine (~/homebrew/plugins/solodeck) using Decky's

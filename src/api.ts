@@ -5,6 +5,7 @@ import type { TrackItem } from "./components/TrackDetailsFocusable";
 export type BuildInfo = {
     version: string | null;
     build_time: number | null;
+    release_run: number | null;
     age_days: number | null;
 };
 
@@ -122,13 +123,23 @@ export const saveDeviceName = callable<[device_name: string], ActionResult>(
 export const getTrackMetadata = callable<[uri: string], TrackItem | null>(
     "get_track_metadata",
 );
+type LyricTiming = { start_time_ms: number; num_chars: number };
+
+export type SpotifyLyricLine = {
+    start_time_ms: number;
+    end_time_ms: number | null;
+    words: string;
+    syllables?: LyricTiming[];
+    word_timings?: LyricTiming[];
+};
+
 export type SpotifyLyrics = {
     ok: boolean;
     error?: string;
     sync_type?: string;
     language?: string;
     is_rtl?: boolean;
-    lines?: { start_time_ms: number; end_time_ms: number | null; words: string }[];
+    lines?: SpotifyLyricLine[];
 };
 export const getSpotifyLyrics = callable<[uri: string], SpotifyLyrics>("get_spotify_lyrics");
 export const getWebApiLibrary = callable<[], SpotifyLibrary>(
@@ -210,6 +221,9 @@ export type SpotifyPasteServerStatus = {
 export const getSpotifyPasteStatus = callable<[], SpotifyPasteServerStatus>(
     "get_spotify_paste_status",
 );
+export const openSpotifyPasteLink = callable<[url: string], ActionResult & {
+    use_system_browser?: boolean;
+}>("open_spotify_paste_link");
 export const startSpotifyPasteServer = callable<[], ActionResult & {
     url?: string;
     urls?: SpotifyPasteServerUrl[];

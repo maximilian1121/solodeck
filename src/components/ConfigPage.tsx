@@ -1,13 +1,18 @@
 import {
     ButtonItem,
+    Navigation,
     PanelSection,
     PanelSectionRow,
+    SidebarNavigation,
     Spinner,
     TextField,
+    ToggleField,
 } from "@decky/ui";
 import { useEffect, useState } from "react";
+import { FaCog, FaMusic, FaSpotify } from "react-icons/fa";
 import SpotifyAuth from "./SpotifyAuth";
-void SpotifyAuth;
+import PluginUpdates from "./PluginUpdates";
+import { getHideSteamSoundtracks, setHideSteamSoundtracks } from "../qamPreferences";
 import {
     cancelPairing,
     getBuildInfo,
@@ -39,8 +44,12 @@ import {
 const OUTDATED_MESSAGE =
     "This plugin version is out of date! Spotify invalidates soloist builds after 90 days!";
 
-const SOLOIST_INTRO =
-    "Soloist makes your Steam Deck available as a Spotify Connect device. Set up the device name and API key, pair once, then start the daemon.";
+export const SOLODECK_SETTINGS_ROUTE = "/solodeck/settings";
+
+export function openSoloDeckSettings() {
+    Navigation.Navigate(SOLODECK_SETTINGS_ROUTE);
+    Navigation.CloseSideMenus();
+}
 
 function PairingResult({ status }: { status: PairingStatus }) {
     if (status.error) {
@@ -122,6 +131,8 @@ function shellQuote(value: string): string {
 }
 
 export default function ConfigPage() {
+    const [version, setVersion] = useState<string | null>(null);
+    const [hideSoundtracks, setHideSoundtracks] = useState(getHideSteamSoundtracks);
     const [outdated, setOutdated] = useState(false);
     const [soloistInstalled, setSoloistInstalled] = useState(false);
     const [soloistPath, setSoloistPath] = useState("soloist");
@@ -163,8 +174,10 @@ export default function ConfigPage() {
 
         getBuildInfo()
             .then((info) => {
-                if (!cancelled)
+                if (!cancelled) {
+                    setVersion(info.version);
                     setOutdated(info.age_days != null && info.age_days > 90);
+                }
             })
             .catch((e) =>
                 console.error("solodeck: failed to get build info", e),
@@ -450,11 +463,11 @@ export default function ConfigPage() {
         shellQuote("127.0.0.1:35797"),
     ].join(" ");
 
-    return (
+    const soloistSettings = (
         <>
             <PanelSection title="Spotify Connect">
                 <PanelSectionRow>
-                    <div style={hintStyle}>{SOLOIST_INTRO}</div>
+                    <div style={hintStyle}>Set up this device as a Spotify Connect receiver.</div>
                 </PanelSectionRow>
                 {outdated && (
                     <PanelSectionRow>
@@ -562,20 +575,11 @@ export default function ConfigPage() {
                             }}
                         />
                     </PanelSectionRow>
-                    <PanelSectionRow>
-                        <div style={{ width: "100%" }}>
-                            <div style={{ ...hintStyle, marginBottom: "4px" }}>
-                                Start command preview (key hidden)
-                            </div>
-                            <div style={outputStyle}>{startCommand}</div>
-                            {(keyChanged || deviceNameChanged) && (
-                                <div style={{ ...hintStyle, marginTop: "4px" }}>
-                                    Starting or restarting saves these values
-                                    automatically.
-                                </div>
-                            )}
-                        </div>
-                    </PanelSectionRow>
+                    {(keyChanged || deviceNameChanged) && (
+                        <PanelSectionRow>
+                            <div style={hintStyle}>Starting Soloist saves these changes.</div>
+                        </PanelSectionRow>
+                    )}
                     <PanelSectionRow>
                         <ButtonItem
                             layout="below"
@@ -707,12 +711,20 @@ export default function ConfigPage() {
             </PanelSection>
 
             <PanelSection title="Diagnostics">
+                {soloistInstalled && logExpanded && (
+                    <PanelSectionRow>
+                        <div style={{ width: "100%" }}>
+                            <div style={{ ...hintStyle, marginBottom: "4px" }}>Start command (key hidden)</div>
+                            <div style={outputStyle}>{startCommand}</div>
+                        </div>
+                    </PanelSectionRow>
+                )}
                 <PanelSectionRow>
                     <ButtonItem
                         layout="below"
                         onClick={() => setLogExpanded(!logExpanded)}
                     >
-                        {logExpanded ? "Hide Soloist log" : "Show Soloist log"}
+                        {logExpanded ? "Hide Soloist diagnostics" : "Show Soloist diagnostics"}
                     </ButtonItem>
                 </PanelSectionRow>
                 {logExpanded && daemon.output.length > 0 && (
@@ -724,7 +736,50 @@ export default function ConfigPage() {
                 )}
             </PanelSection>
 
-            <SpotifyAuth />
         </>
+    );
+
+    return (
+        <SidebarNavigation
+            title="solodeck"
+            showTitle
+            pages={[
+                {
+                    title: "General",
+                    route: `${SOLODECK_SETTINGS_ROUTE}/general`,
+                    icon: <FaCog />,
+                    content: (
+                        <>
+                            <PanelSection title="Quick Access Menu">
+                                <PanelSectionRow>
+                                    <ToggleField
+                                        label="Hide Steam Soundtracks tab"
+                                        description="Takes effect when you reopen Quick Access."
+                                        checked={hideSoundtracks}
+                                        onChange={(hidden) => {
+                                            setHideSteamSoundtracks(hidden);
+                                            setHideSoundtracks(hidden);
+                                        }}
+                                    />
+                                </PanelSectionRow>
+                            </PanelSection>
+                            <PluginUpdates version={version} />
+                        </>
+                    ),
+                },
+                {
+                    title: "Soloist",
+                    route: `${SOLODECK_SETTINGS_ROUTE}/soloist`,
+                    icon: <FaMusic />,
+                    content: soloistSettings,
+                },
+                {
+                    title: "Pathfinder / Library",
+                    route: `${SOLODECK_SETTINGS_ROUTE}/library`,
+                    icon: <FaSpotify />,
+                    content: <SpotifyAuth />,
+                },
+            ]}
+        />
     );
 }
