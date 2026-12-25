@@ -44,6 +44,9 @@ class SpotAPIPlaybackMixin:
         delay = 5
         while True:
             try:
+                if self._load_settings().get("receiver") == "sendspin":
+                    await asyncio.sleep(10)
+                    continue
                 cookie = await self._spotify_cookie()
                 if cookie:
                     await self._get_or_create_player(cookie)

@@ -1,3 +1,4 @@
+import { ReceiverSettings } from "./ReceiverSettings";
 import {
     ButtonItem,
     Navigation,
@@ -158,6 +159,8 @@ export default function ConfigPage() {
         error: null,
     });
     const [daemon, setDaemon] = useState<DaemonStatus>({
+        receiver: "soloist",
+        sendspin_url: "",
         running: false,
         enabled: true,
         paired: false,
@@ -751,6 +754,7 @@ export default function ConfigPage() {
                     icon: <FaCog />,
                     content: (
                         <>
+                            <ReceiverSettings status={daemon} update={setDaemon} />
                             <PanelSection title="Quick Access Menu">
                                 <PanelSectionRow>
                                     <ToggleField
@@ -778,7 +782,7 @@ export default function ConfigPage() {
                     title: "Soloist",
                     route: `${SOLODECK_SETTINGS_ROUTE}/soloist`,
                     icon: <FaMusic />,
-                    content: soloistSettings,
+                    content: daemon.receiver === "soloist" ? soloistSettings : <PanelSection title="Select Spotify in General to configure Soloist." >{null}</PanelSection>,
                 },
                 {
                     title: "Pathfinder / Library",

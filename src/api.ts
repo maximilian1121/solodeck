@@ -71,6 +71,8 @@ export type PairingStatus = {
 };
 
 export type DaemonStatus = {
+    receiver: "soloist" | "sendspin";
+    sendspin_url: string;
     running: boolean;
     enabled: boolean;
     paired: boolean;
@@ -261,3 +263,6 @@ export const unlockSpotifySessionUnencrypted = callable<[], ActionResult>("unloc
 export const saveSpotifySession = callable<[password: string], ActionResult>("save_spotify_session");
 export const unlockSpotifySession = callable<[password: string], ActionResult>("unlock_spotify_session");
 export const forgetSpotifySession = callable<[], ActionResult>("forget_spotify_session");
+
+export const selectReceiver = callable<[DaemonStatus["receiver"], string], ActionResult>("select_receiver");
+export const sendspinControl = callable<["Previous" | "PlayPause" | "Next"], ActionResult>("sendspin_control");

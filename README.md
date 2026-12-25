@@ -21,6 +21,29 @@ Turn your Deck into a Spotify Connect speaker you can select from the Spotify ap
 3. **Pair** — enter your Spotify Soloist API key, start pairing, and choose **Steam Deck** in the Spotify app.
 4. **Optional: sign in to Spotify** — enable library browsing, search, and lyrics from the plugin settings ([details](#spotify-account-and-library)).
 
+## Music Assistant / Sendspin
+
+In this build, open **solodeck → General → Music receiver**. Spotify / Soloist
+is the default. For Music Assistant you can skip Spotify setup entirely.
+
+1. In Desktop Mode, install the [Sendspin CLI](https://github.com/Sendspin/sendspin-cli)
+   as the Deck user with `uv tool install sendspin`. The executable must be on
+   Decky's PATH or in `~/.local/bin`. Do not start a separate systemd service.
+2. Leave the server field blank for discovery on a trusted LAN, or enter
+   your server's Sendspin WebSocket URL, such as `ws://192.168.1.100:8927/sendspin`.
+   Avoid including secrets in the URL. Configure pairing in Sendspin if required.
+3. Choose **Switch to Music Assistant / Sendspin**. Select the configured
+   device name (default `solodeck`) in Music Assistant. Running means the
+   process is active. Check the General page for connection logs and pairing codes.
+4. Browse and queue music in Music Assistant. Quick Access provides previous,
+   play/pause and next through Sendspin's default Linux MPRIS integration and
+   `busctl`. The Spotify library and lyrics are specific to Spotify mode.
+
+Switching stops the old receiver and starts the selected one when configured.
+Switch back in General, then open **Soloist** if Spotify still needs pairing.
+The plugin remembers the receiver, Sendspin address and manual stop across reloads.
+Spotify credentials and pairing are preserved.
+
 ## Contents
 
 - [Installation](#installation)

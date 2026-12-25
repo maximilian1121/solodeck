@@ -20,6 +20,7 @@ if html_fallback not in html.__path__:
 import asyncio
 import json
 import shutil
+from urllib.parse import urlsplit
 import signal
 import ssl
 import subprocess
@@ -98,6 +99,7 @@ class Plugin(SpotAPIAdapterMixin, SpotAPIPlaybackMixin, SpotifyPasteServerMixin)
         self._pairing_error: str | None = None
         self._pairing_cancelled = False
 
+        self._receiver_lock = asyncio.Lock()
         self._daemon_task: asyncio.Task | None = None
         self._daemon_proc: asyncio.subprocess.Process | None = None
         self._daemon_output: deque[str] = deque(maxlen=OUTPUT_LINES)
@@ -121,6 +123,10 @@ class Plugin(SpotAPIAdapterMixin, SpotAPIPlaybackMixin, SpotifyPasteServerMixin)
         self._init_spotify_paste_server()
 
     async def _main(self):
+        settings = self._load_settings()
+        if settings["daemon_enabled"] and (settings["receiver"] == "sendspin" or self._is_paired()):
+            result = await self.start_daemon()
+            self._daemon_error = result.get("error")
         self._warm_task = asyncio.create_task(self._warm_player_loop())
 
     # Where soloist is expected to live after the user downloads it.
@@ -405,6 +411,7 @@ class Plugin(SpotAPIAdapterMixin, SpotAPIPlaybackMixin, SpotifyPasteServerMixin)
         return {"ok": True}
 
     async def _unload(self) -> None:
+        await self._shutdown_daemon()
         task = getattr(self, "_warm_task", None)
         if task is not None:
             task.cancel()
@@ -515,6 +522,12 @@ class Plugin(SpotAPIAdapterMixin, SpotAPIPlaybackMixin, SpotifyPasteServerMixin)
     # --- soloist pairing ---------------------------------------------------
 
     async def start_pairing(self, api_key: str | None = None) -> dict:
+        async with self._receiver_lock:
+            if self._load_settings()["receiver"] != "soloist":
+                return {"ok": False, "error": "Select Spotify in General first."}
+            return await self._start_pairing(api_key)
+
+    async def _start_pairing(self, api_key: str | None = None) -> dict:
         if self._pairing_running():
             return {"ok": False, "error": "Pairing is already in progress."}
 
@@ -595,6 +608,8 @@ class Plugin(SpotAPIAdapterMixin, SpotAPIPlaybackMixin, SpotifyPasteServerMixin)
             uptime = time.time() - self._daemon_started_at
         settings = self._load_settings()
         return {
+            "receiver": settings["receiver"],
+            "sendspin_url": settings["sendspin_url"],
             "running": self._daemon_active(),
             "enabled": settings.get("daemon_enabled", True),
             "paired": self._is_paired(),
@@ -606,14 +621,92 @@ class Plugin(SpotAPIAdapterMixin, SpotAPIPlaybackMixin, SpotifyPasteServerMixin)
             "uptime": uptime,
         }
 
+    async def sendspin_control(self, action: str) -> dict:
+        if action not in ("Previous", "PlayPause", "Next"):
+            return {"ok": False, "error": "Unknown playback command."}
+        proc = self._daemon_proc
+        if not proc or proc.returncode is not None or self._load_settings()["receiver"] != "sendspin":
+            return {"ok": False, "error": "Sendspin is stopped."}
+
+        # Only address the MPRIS service owned by our child, never another player.
+        def control():
+            def bus(*args):
+                return subprocess.run(
+                    ["busctl", "--user", "--no-pager", *args],
+                    env=self._soloist_environment(), capture_output=True,
+                    text=True, timeout=3, check=True,
+                ).stdout
+
+            for line in bus("--no-legend", "list").splitlines():
+                fields = line.split()
+                if (len(fields) >= 2 and fields[0].startswith("org.mpris.MediaPlayer2.")
+                        and fields[1] == str(proc.pid)):
+                    bus("call", fields[0], "/org/mpris/MediaPlayer2",
+                        "org.mpris.MediaPlayer2.Player", action)
+                    return {"ok": True}
+            return {"ok": False, "error": "Connect Music Assistant and enable Sendspin MPRIS controls."}
+
+        try:
+            return await asyncio.to_thread(control)
+        except (OSError, subprocess.SubprocessError):
+            return {"ok": False, "error": "Could not reach Sendspin over the session bus."}
+
+    def _sendspin_bin(self):
+        return shutil.which("sendspin") or shutil.which(os.path.expanduser("~/.local/bin/sendspin"))
+
+    async def select_receiver(self, receiver: str, url: str) -> dict:
+        async with self._receiver_lock:
+            if receiver not in ("soloist", "sendspin"):
+                return {"ok": False, "error": "Unknown receiver."}
+            if self._pairing_running():
+                return {"ok": False, "error": "Finish or cancel Spotify pairing first."}
+            if receiver == "sendspin":
+                url = url.strip()
+                if url:
+                    try:
+                        parsed = urlsplit(url)
+                        if (parsed.scheme not in ("ws", "wss") or not parsed.hostname
+                                or parsed.username is not None or parsed.port == 0
+                                or any(c.isspace() for c in url)):
+                            raise ValueError
+                    except ValueError:
+                        return {"ok": False, "error": "Enter a ws:// or wss:// server URL."}
+                if not self._sendspin_bin():
+                    return {"ok": False, "error": "Install Sendspin with uv tool install sendspin first."}
+
+            await self._shutdown_daemon()
+            settings = self._load_settings()
+            settings["receiver"] = receiver
+            if receiver == "sendspin":
+                settings["sendspin_url"] = url
+            settings["daemon_enabled"] = True
+            self._save_settings(settings)
+            self._daemon_output.clear()
+            self._daemon_error = self._daemon_exit_code = None
+            if receiver == "sendspin":
+                await self._reset_player()
+            elif not self._is_paired():
+                # Leave Soloist selected so the user can complete setup.
+                return {"ok": True}
+            result = await self._start_receiver()
+            self._daemon_error = result.get("error")
+            return result
+
     async def start_daemon(self) -> dict:
-        status = await self.get_soloist_status()
-        if not status["installed"]:
-            return {"ok": False, "error": "Soloist is not downloaded yet. Click \"Download Soloist\" first."}
+        async with self._receiver_lock:
+            return await self._start_receiver()
+
+    async def _start_receiver(self) -> dict:
         if self._daemon_active():
             return {"ok": True}
-        if not self._is_paired():
-            return {"ok": False, "error": "Pair this device with Spotify first."}
+        if self._load_settings()["receiver"] == "sendspin":
+            if not self._sendspin_bin():
+                return {"ok": False, "error": "Install Sendspin with uv tool install sendspin first."}
+        else:
+            if not os.path.isfile(_soloist_bin()):
+                return {"ok": False, "error": "Download Soloist first."}
+            if not self._is_paired():
+                return {"ok": False, "error": "Pair this device with Spotify first."}
 
         self._set_daemon_enabled(True)
         self._daemon_output.clear()
@@ -623,27 +716,25 @@ class Plugin(SpotAPIAdapterMixin, SpotAPIPlaybackMixin, SpotifyPasteServerMixin)
         self._daemon_stopping = False
 
         self._daemon_task = asyncio.create_task(self._daemon_supervisor())
-        decky.logger.info("Starting Soloist daemon")
+        decky.logger.info("Starting receiver")
         return {"ok": True}
 
     async def stop_daemon(self) -> dict:
+        async with self._receiver_lock:
+            return await self._stop_daemon()
+
+    async def _stop_daemon(self) -> dict:
         self._set_daemon_enabled(False)
         await self._shutdown_daemon()
         self._daemon_exit_code = None
         self._daemon_error = None
-        decky.logger.info("Stopped Soloist daemon")
+        decky.logger.info("Stopped receiver")
         return {"ok": True}
 
     async def restart_daemon(self) -> dict:
-        status = await self.get_soloist_status()
-        if not status["installed"]:
-            return {"ok": False, "error": "Soloist is not downloaded yet. Click \"Download Soloist\" first."}
-        if not self._is_paired():
-            return {"ok": False, "error": "Pair this device with Spotify first."}
-
-        self._set_daemon_enabled(True)
-        await self._shutdown_daemon()
-        return await self.start_daemon()
+        async with self._receiver_lock:
+            await self._shutdown_daemon()
+            return await self._start_receiver()
 
     # --- internal helpers --------------------------------------------------
 
@@ -678,6 +769,8 @@ class Plugin(SpotAPIAdapterMixin, SpotAPIPlaybackMixin, SpotifyPasteServerMixin)
         settings = {
             "api_key": "",
             "device_name": DEFAULT_DEVICE_NAME,
+            "receiver": "soloist",
+            "sendspin_url": "",
             "daemon_enabled": True,
             "disk_cache_enabled": True,
             "disk_cache_zstd": True,
@@ -689,6 +782,10 @@ class Plugin(SpotAPIAdapterMixin, SpotAPIPlaybackMixin, SpotifyPasteServerMixin)
             return settings
 
         if isinstance(data, dict):
+            if data.get("receiver") == "sendspin":
+                settings["receiver"] = "sendspin"
+            if isinstance(data.get("sendspin_url"), str):
+                settings["sendspin_url"] = data["sendspin_url"]
             if isinstance(data.get("api_key"), str):
                 settings["api_key"] = data["api_key"]
             if isinstance(data.get("device_name"), str) and data["device_name"].strip():
@@ -792,6 +889,9 @@ class Plugin(SpotAPIAdapterMixin, SpotAPIPlaybackMixin, SpotifyPasteServerMixin)
             if proc is None:
                 return
 
+            if self._daemon_stopping:
+                await self._stop_process(proc)
+                return
             self._daemon_proc = proc
             self._daemon_started_at = time.time()
             started = time.monotonic()
@@ -808,39 +908,49 @@ class Plugin(SpotAPIAdapterMixin, SpotAPIPlaybackMixin, SpotifyPasteServerMixin)
                 return
 
             uptime = time.monotonic() - started
-            if code == 10:
+            name = settings["receiver"].capitalize()
+            if name == "Soloist" and code == 10:
                 self._daemon_error = "This soloist build has expired. Download a newer Soloist build."
                 decky.logger.error("Soloist daemon stopped: build expired")
                 return
             if uptime < DAEMON_MIN_UPTIME:
-                self._daemon_error = f"Soloist exited with code {code}."
+                self._daemon_error = f"{name} exited with code {code}."
                 decky.logger.error(
-                    f"Soloist daemon exited after {uptime:.1f}s with code {code}"
+                    f"{name} daemon exited after {uptime:.1f}s with code {code}"
                 )
                 return
 
             self._daemon_restarts += 1
             decky.logger.warning(
-                f"Soloist daemon exited with {code}; "
+                f"{name} daemon exited with {code}; "
                 f"restarting in {DAEMON_RESTART_DELAY:.0f}s"
             )
             await asyncio.sleep(DAEMON_RESTART_DELAY)
             settings = self._load_settings()
 
     async def _spawn_daemon(self, settings: dict) -> asyncio.subprocess.Process | None:
-        if not settings["api_key"]:
-            self._daemon_error = "No Spotify Soloist API key saved."
-            return None
+        if settings["receiver"] == "sendspin":
+            binary = self._sendspin_bin()
+            if not binary:
+                self._daemon_error = "Sendspin executable missing."
+                return None
+            args = [binary, "daemon", "--name", settings["device_name"]]
+            if settings["sendspin_url"]:
+                args.extend(["--url", settings["sendspin_url"]])
+        else:
+            if not settings["api_key"]:
+                self._daemon_error = "No Spotify Soloist API key saved."
+                return None
 
-        args = [
-            _soloist_bin(),
-            "--device-name",
-            settings["device_name"],
-            "--api-key",
-            settings["api_key"],
-            "--ws",
-            f"127.0.0.1:{SOLOIST_WS_PORT}",
-        ]
+            args = [
+                _soloist_bin(),
+                "--device-name",
+                settings["device_name"],
+                "--api-key",
+                settings["api_key"],
+                "--ws",
+                f"127.0.0.1:{SOLOIST_WS_PORT}",
+            ]
         try:
             proc = await asyncio.create_subprocess_exec(
                 *args,
@@ -851,11 +961,11 @@ class Plugin(SpotAPIAdapterMixin, SpotAPIPlaybackMixin, SpotifyPasteServerMixin)
             )
         except Exception as e:
             self._daemon_error = str(e)
-            decky.logger.error(f"Failed to start Soloist daemon: {e}")
+            decky.logger.error(f"Failed to start receiver: {e}")
             return None
 
         decky.logger.info(
-            f"Started Soloist daemon as '{settings['device_name']}' (pid {proc.pid})"
+            f"Started receiver as '{settings['device_name']}' (pid {proc.pid})"
         )
         return proc
 
@@ -887,7 +997,7 @@ class Plugin(SpotAPIAdapterMixin, SpotAPIPlaybackMixin, SpotifyPasteServerMixin)
                 except asyncio.CancelledError:
                     pass
             except Exception as e:
-                decky.logger.error(f"Soloist daemon task failed: {e}")
+                decky.logger.error(f"Receiver task failed: {e}")
 
         self._daemon_task = None
         self._daemon_stopping = False

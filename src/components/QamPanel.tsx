@@ -8,7 +8,8 @@ import {
     showContextMenu,
     staticClasses,
 } from "@decky/ui";
-import { type SpotifyBrowseItem } from "../api";
+import { openSoloDeckSettings } from "./ConfigPage";
+import { getDaemonStatus, sendspinControl, type DaemonStatus, type SpotifyBrowseItem } from "../api";
 import {
     FaCheckCircle,
     FaCircle,
@@ -60,6 +61,58 @@ type PositionAnchor = {
 };
 
 export default function QamPanel() {
+    const [status, setStatus] = useState<DaemonStatus>();
+    const [error, setError] = useState("");
+    useEffect(() => {
+        let active = true;
+        const refresh = () => {
+            getDaemonStatus().then(next => {
+                if (active) setStatus(next);
+            }).catch(e => { if (active) setError(String(e)); });
+        };
+        refresh();
+        window.addEventListener("solodeck-receiver-change", refresh);
+        const timer = status?.receiver === "sendspin" ? setInterval(refresh, 3000) : undefined;
+        return () => {
+            active = false;
+            clearInterval(timer);
+            window.removeEventListener("solodeck-receiver-change", refresh);
+        };
+    }, [status?.receiver]);
+
+    if (!status) return <div>{error || "Loading receiver…"}</div>;
+    if (status.receiver === "soloist") return <SpotifyPanel />;
+
+    return <PanelSection title="Music Assistant">
+        <PanelSectionRow>
+            <div>{status.error || (status.running
+                ? "Sendspin is running. Select this player in Music Assistant."
+                : "Sendspin is stopped.")}</div>
+        </PanelSectionRow>
+        {(["Previous", "PlayPause", "Next"] as const).map(action =>
+            <PanelSectionRow key={action}>
+                <ButtonItem layout="below" disabled={!status.running}
+                    onClick={async () => {
+                        try {
+                            const result = await sendspinControl(action);
+                            setError(result.error ?? "");
+                        } catch (e) {
+                            setError(String(e));
+                        }
+                    }}>
+                    {action === "PlayPause" ? "Play / Pause" : action}
+                </ButtonItem>
+            </PanelSectionRow>
+        )}
+        {error && <PanelSectionRow><div>{error}</div></PanelSectionRow>}
+        <PanelSectionRow>
+            <ButtonItem layout="below" onClick={openSoloDeckSettings}>Receiver settings</ButtonItem>
+        </PanelSectionRow>
+    </PanelSection>;
+}
+
+function SpotifyPanel() {
+
     const socketRef = useRef<WebSocket | null>(null);
     const pendingPlaybackRef = useRef<PendingPlaybackUpdates>({});
     const upcomingRef = useRef<QueueEntry[]>([]);
