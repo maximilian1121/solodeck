@@ -34,6 +34,7 @@ from collections import deque
 
 import certifi
 from spotapi import AsyncClient
+from music_assistant_client import MusicAssistantMixin, sendspin_runtime
 from spotapi_adapter import SpotAPIAdapterMixin
 from spotapi_playback import SpotAPIPlaybackMixin
 from spotify_paste_server import SpotifyPasteServerMixin
@@ -90,7 +91,7 @@ def _soloist_bin() -> str:
     return os.path.join(_soloist_root(), "soloist")
 
 
-class Plugin(SpotAPIAdapterMixin, SpotAPIPlaybackMixin, SpotifyPasteServerMixin):
+class Plugin(SpotAPIAdapterMixin, SpotAPIPlaybackMixin, SpotifyPasteServerMixin, MusicAssistantMixin):
     def __init__(self):
         self._pairing_task: asyncio.Task | None = None
         self._pairing_proc: asyncio.subprocess.Process | None = None
@@ -121,6 +122,7 @@ class Plugin(SpotAPIAdapterMixin, SpotAPIPlaybackMixin, SpotifyPasteServerMixin)
         self._spotify_session_cookie: str | None = None
         self._spotify_restore_lock = asyncio.Lock()
         self._init_spotify_paste_server()
+        self._init_music_assistant()
 
     async def _main(self):
         settings = self._load_settings()
@@ -411,6 +413,9 @@ class Plugin(SpotAPIAdapterMixin, SpotAPIPlaybackMixin, SpotifyPasteServerMixin)
         return {"ok": True}
 
     async def _unload(self) -> None:
+        if self._sendspin_install_task is not None:
+            self._sendspin_install_task.cancel()
+            await asyncio.gather(self._sendspin_install_task, return_exceptions=True)
         await self._shutdown_daemon()
         task = getattr(self, "_warm_task", None)
         if task is not None:
@@ -652,7 +657,10 @@ class Plugin(SpotAPIAdapterMixin, SpotAPIPlaybackMixin, SpotifyPasteServerMixin)
             return {"ok": False, "error": "Could not reach Sendspin over the session bus."}
 
     def _sendspin_bin(self):
-        return shutil.which("sendspin") or shutil.which(os.path.expanduser("~/.local/bin/sendspin"))
+        bundled = str(sendspin_runtime() / "bin/sendspin")
+        return shutil.which(bundled) or shutil.which("sendspin") or shutil.which(
+            os.path.expanduser("~/.local/bin/sendspin")
+        )
 
     async def select_receiver(self, receiver: str, url: str) -> dict:
         async with self._receiver_lock:
@@ -667,12 +675,11 @@ class Plugin(SpotAPIAdapterMixin, SpotAPIPlaybackMixin, SpotifyPasteServerMixin)
                         parsed = urlsplit(url)
                         if (parsed.scheme not in ("ws", "wss") or not parsed.hostname
                                 or parsed.username is not None or parsed.port == 0
-                                or any(c.isspace() for c in url)):
+                                or parsed.query or parsed.fragment or "\\" in url
+                                or any(c.isspace() or ord(c) < 32 for c in url)):
                             raise ValueError
                     except ValueError:
                         return {"ok": False, "error": "Enter a ws:// or wss:// server URL."}
-                if not self._sendspin_bin():
-                    return {"ok": False, "error": "Install Sendspin with uv tool install sendspin first."}
 
             await self._shutdown_daemon()
             settings = self._load_settings()
@@ -685,6 +692,8 @@ class Plugin(SpotAPIAdapterMixin, SpotAPIPlaybackMixin, SpotifyPasteServerMixin)
             self._daemon_error = self._daemon_exit_code = None
             if receiver == "sendspin":
                 await self._reset_player()
+                if not self._sendspin_bin():
+                    return {"ok": True}
             elif not self._is_paired():
                 # Leave Soloist selected so the user can complete setup.
                 return {"ok": True}
@@ -701,7 +710,7 @@ class Plugin(SpotAPIAdapterMixin, SpotAPIPlaybackMixin, SpotifyPasteServerMixin)
             return {"ok": True}
         if self._load_settings()["receiver"] == "sendspin":
             if not self._sendspin_bin():
-                return {"ok": False, "error": "Install Sendspin with uv tool install sendspin first."}
+                return {"ok": False, "error": "Install the Deck player from Music Assistant settings."}
         else:
             if not os.path.isfile(_soloist_bin()):
                 return {"ok": False, "error": "Download Soloist first."}
@@ -771,6 +780,8 @@ class Plugin(SpotAPIAdapterMixin, SpotAPIPlaybackMixin, SpotifyPasteServerMixin)
             "device_name": DEFAULT_DEVICE_NAME,
             "receiver": "soloist",
             "sendspin_url": "",
+            "ma_url": "",
+            "ma_token": "",
             "daemon_enabled": True,
             "disk_cache_enabled": True,
             "disk_cache_zstd": True,
@@ -784,8 +795,9 @@ class Plugin(SpotAPIAdapterMixin, SpotAPIPlaybackMixin, SpotifyPasteServerMixin)
         if isinstance(data, dict):
             if data.get("receiver") == "sendspin":
                 settings["receiver"] = "sendspin"
-            if isinstance(data.get("sendspin_url"), str):
-                settings["sendspin_url"] = data["sendspin_url"]
+            for key in ("sendspin_url", "ma_url", "ma_token"):
+                if isinstance(data.get(key), str):
+                    settings[key] = data[key]
             if isinstance(data.get("api_key"), str):
                 settings["api_key"] = data["api_key"]
             if isinstance(data.get("device_name"), str) and data["device_name"].strip():
@@ -896,7 +908,7 @@ class Plugin(SpotAPIAdapterMixin, SpotAPIPlaybackMixin, SpotifyPasteServerMixin)
             self._daemon_started_at = time.time()
             started = time.monotonic()
             try:
-                await self._read_daemon_output(proc)
+                await self._read_daemon_output(proc, settings["receiver"] == "sendspin")
                 code = await proc.wait()
             except asyncio.CancelledError:
                 raise
@@ -929,12 +941,21 @@ class Plugin(SpotAPIAdapterMixin, SpotAPIPlaybackMixin, SpotifyPasteServerMixin)
             settings = self._load_settings()
 
     async def _spawn_daemon(self, settings: dict) -> asyncio.subprocess.Process | None:
+        env = self._soloist_environment()
         if settings["receiver"] == "sendspin":
+            self._sendspin_pairing_code = None
+            self._sendspin_pairing_state = "waiting"
             binary = self._sendspin_bin()
             if not binary:
                 self._daemon_error = "Sendspin executable missing."
                 return None
-            args = [binary, "daemon", "--name", settings["device_name"]]
+            args = [binary, "daemon", "--name", settings["device_name"], "--log-level", "INFO"]
+            if binary == str(sendspin_runtime() / "bin/sendspin"):
+                args.extend(["--settings-dir", str(sendspin_runtime() / "identity")])
+                env.pop("LD_LIBRARY_PATH", None)
+            runtime_dir = env.get("XDG_RUNTIME_DIR")
+            if runtime_dir:
+                env.setdefault("DBUS_SESSION_BUS_ADDRESS", f"unix:path={runtime_dir}/bus")
             if settings["sendspin_url"]:
                 args.extend(["--url", settings["sendspin_url"]])
         else:
@@ -957,7 +978,7 @@ class Plugin(SpotAPIAdapterMixin, SpotAPIPlaybackMixin, SpotifyPasteServerMixin)
                 stdout=asyncio.subprocess.PIPE,
                 stderr=asyncio.subprocess.STDOUT,
                 start_new_session=True,
-                env=self._soloist_environment(),
+                env=env,
             )
         except Exception as e:
             self._daemon_error = str(e)
@@ -969,14 +990,14 @@ class Plugin(SpotAPIAdapterMixin, SpotAPIPlaybackMixin, SpotifyPasteServerMixin)
         )
         return proc
 
-    async def _read_daemon_output(self, proc: asyncio.subprocess.Process) -> None:
+    async def _read_daemon_output(self, proc: asyncio.subprocess.Process, sendspin: bool) -> None:
         assert proc.stdout is not None
         while True:
             line = await proc.stdout.readline()
             if not line:
                 break
             text = line.decode("utf-8", "replace").rstrip()
-            if text:
+            if text and not (sendspin and self._update_sendspin_pairing(text)):
                 self._daemon_output.append(text)
                 decky.logger.info(f"[daemon] {text}")
 

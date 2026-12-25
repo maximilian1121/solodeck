@@ -42,7 +42,7 @@ class ReceiverTests(unittest.IsolatedAsyncioTestCase):
         url = "ws://ma.local:8927/sendspin"
         self.assertTrue((await plugin.select_receiver("sendspin", url))["ok"])
         sendspin = await self.started()
-        self.assertEqual(plugin._daemon_output[0], f"daemon --name Deck --url {url}")
+        self.assertEqual(plugin._daemon_output[0], f"daemon --name Deck --log-level INFO --url {url}")
         self.assertFalse((await plugin.start_pairing())["ok"])
         with patch.object(plugin, "_is_paired", return_value=True):
             self.assertTrue((await plugin.select_receiver("soloist", ""))["ok"])
@@ -68,9 +68,15 @@ class ReceiverTests(unittest.IsolatedAsyncioTestCase):
         plugin = self.plugin
         for url in ("http://server", "ws://host:invalid"):
             self.assertFalse((await plugin.select_receiver("sendspin", url))["ok"])
-        with patch.object(plugin, "_sendspin_bin", return_value=None):
-            self.assertFalse((await plugin.select_receiver("sendspin", ""))["ok"])
         self.assertEqual(plugin._load_settings()["receiver"], "soloist")
+
+    async def test_music_assistant_can_be_selected_before_install(self):
+        plugin = self.plugin
+        with patch.object(plugin, "_sendspin_bin", return_value=None):
+            self.assertTrue((await plugin.select_receiver("sendspin", ""))["ok"])
+            self.assertFalse((await plugin.start_daemon())["ok"])
+        self.assertEqual(plugin._load_settings()["receiver"], "sendspin")
+        self.assertFalse(plugin._daemon_active())
 
     async def test_controls_target_only_our_daemon(self):
         await self.plugin.select_receiver("sendspin", "")

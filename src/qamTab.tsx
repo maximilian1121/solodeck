@@ -8,7 +8,7 @@ import {
 } from "@decky/ui";
 import * as DeckyUI from "@decky/ui";
 import type { ReactNode } from "react";
-import { FaSpotify } from "react-icons/fa";
+import { FaMusic } from "react-icons/fa";
 import QamPanel from "./components/QamPanel";
 import { getHideSteamSoundtracks } from "./qamPreferences";
 
@@ -43,7 +43,7 @@ function buildQamTab(visible: boolean): QamTab {
   return {
     key: QAM_TAB_ID,
     title: null,
-    tab: <FaSpotify />,
+    tab: <FaMusic />,
     initialVisibility: visible,
     solodeckInstance: qamInstance,
     panel: (

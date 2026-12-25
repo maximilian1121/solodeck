@@ -21,28 +21,32 @@ Turn your Deck into a Spotify Connect speaker you can select from the Spotify ap
 3. **Pair** — enter your Spotify Soloist API key, start pairing, and choose **Steam Deck** in the Spotify app.
 4. **Optional: sign in to Spotify** — enable library browsing, search, and lyrics from the plugin settings ([details](#spotify-account-and-library)).
 
-## Music Assistant / Sendspin
+## Music Assistant
 
-In this build, open **solodeck → General → Music receiver**. Spotify / Soloist
-is the default. For Music Assistant you can skip Spotify setup entirely.
+Choose **Music Assistant** under **solodeck → General → Active mode**. Open the
+**Music Assistant** settings tab to connect.
 
-1. In Desktop Mode, install the [Sendspin CLI](https://github.com/Sendspin/sendspin-cli)
-   as the Deck user with `uv tool install sendspin`. The executable must be on
-   Decky's PATH or in `~/.local/bin`. Do not start a separate systemd service.
-2. Leave the server field blank for discovery on a trusted LAN, or enter
-   your server's Sendspin WebSocket URL, such as `ws://192.168.1.100:8927/sendspin`.
-   Avoid including secrets in the URL. Configure pairing in Sendspin if required.
-3. Choose **Switch to Music Assistant / Sendspin**. Select the configured
-   device name (default `solodeck`) in Music Assistant. Running means the
-   process is active. Check the General page for connection logs and pairing codes.
-4. Browse and queue music in Music Assistant. Quick Access provides previous,
-   play/pause and next through Sendspin's default Linux MPRIS integration and
-   `busctl`. The Spotify library and lyrics are specific to Spotify mode.
+1. SoloDeck scans your local network for Music Assistant servers. Select one
+   or enter its web address, for example `http://musicassistant.local:8095`.
+   Sign in with a Music Assistant account or a long-lived access token from
+   your profile.
+2. To play through the Deck speakers, select **Install Deck player**. This
+   downloads the Sendspin player in Game Mode. For pairing-capable playback,
+   use Music Assistant 2.10.7 or newer.
+3. In Music Assistant, go to **Settings → Players → Add player**, select
+   **solodeck**, and choose **Pair device**. Enter the code shown under
+   **Play on this Deck** in SoloDeck. Sendspin remembers the pairing.
+4. Open **Music Assistant library** from Quick Access to browse providers and
+   your library, search, manage favorites and the queue, and control playback.
+   Choose the Deck or any available player you have access to.
 
-Switching stops the old receiver and starts the selected one when configured.
-Switch back in General, then open **Soloist** if Spotify still needs pairing.
-The plugin remembers the receiver, Sendspin address and manual stop across reloads.
-Spotify credentials and pairing are preserved.
+The player advertises itself over the local network by default. If the server
+cannot discover the Deck, enter its Sendspin WebSocket address under **Player
+options**, for example `ws://192.168.1.100:8927/sendspin`. The web address and
+Sendspin address serve different purposes.
+
+Switch modes in **General**. Each mode shows its own configuration tabs and
+remembers its account setup.
 
 ## Contents
 

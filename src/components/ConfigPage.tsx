@@ -1,3 +1,4 @@
+import { MusicAssistantSettings } from "./musicAssistant/Settings";
 import { ReceiverSettings } from "./ReceiverSettings";
 import {
     ButtonItem,
@@ -171,6 +172,7 @@ export default function ConfigPage() {
         restarts: 0,
         uptime: null,
     });
+    const [daemonLoaded, setDaemonLoaded] = useState(false);
     const [logExpanded, setLogExpanded] = useState(false);
 
     useEffect(() => {
@@ -258,7 +260,10 @@ export default function ConfigPage() {
         const load = () => {
             getDaemonStatus()
                 .then((next) => {
-                    if (!cancelled) setDaemon(next);
+                    if (!cancelled) {
+                        setDaemon(next);
+                        setDaemonLoaded(true);
+                    }
                 })
                 .catch((e) =>
                     console.error("solodeck: failed to get daemon status", e),
@@ -743,6 +748,12 @@ export default function ConfigPage() {
         </>
     );
 
+    if (!daemonLoaded) {
+        return <PanelSection title="solodeck">
+            <PanelSectionRow><div style={hintStyle}>Loading music mode…</div></PanelSectionRow>
+        </PanelSection>;
+    }
+
     return (
         <SidebarNavigation
             title="solodeck"
@@ -772,7 +783,7 @@ export default function ConfigPage() {
                         </>
                     ),
                 },
-                {
+                ...(daemon.receiver === "soloist" ? [{
                     title: "Cache",
                     route: `${SOLODECK_SETTINGS_ROUTE}/cache`,
                     icon: <FaDatabase />,
@@ -782,14 +793,20 @@ export default function ConfigPage() {
                     title: "Soloist",
                     route: `${SOLODECK_SETTINGS_ROUTE}/soloist`,
                     icon: <FaMusic />,
-                    content: daemon.receiver === "soloist" ? soloistSettings : <PanelSection title="Select Spotify in General to configure Soloist." >{null}</PanelSection>,
+                    content: soloistSettings,
                 },
                 {
                     title: "Pathfinder / Library",
                     route: `${SOLODECK_SETTINGS_ROUTE}/library`,
                     icon: <FaSpotify />,
                     content: <SpotifyAuth />,
-                },
+                }] : []),
+                ...(daemon.receiver === "sendspin" ? [{
+                    title: "Music Assistant",
+                    route: `${SOLODECK_SETTINGS_ROUTE}/music-assistant`,
+                    icon: <FaMusic />,
+                    content: <MusicAssistantSettings daemon={daemon} update={setDaemon} />,
+                }] : []),
             ]}
         />
     );

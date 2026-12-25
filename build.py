@@ -119,7 +119,7 @@ with zipfile.ZipFile(zip_filename, "w") as file:
     #    single top-level folder inside the zip, e.g. "solodeck/plugin.json".
     #    This mirrors the layout produced by the official decky CLI.
     files_needed = [
-        'package.json', 'plugin.json', 'main.py', 'spotapi_adapter.py', 'spotapi_playback.py', 'lrcmux_lyrics.py', 'disk_cache.py', 'spotify_paste_server.py', 'spotify_password_store.py', 'README.md', 'LICENSE', 'LICENSE.md'
+        'package.json', 'plugin.json', 'main.py', 'music_assistant_client.py', 'spotapi_adapter.py', 'spotapi_playback.py', 'lrcmux_lyrics.py', 'disk_cache.py', 'spotify_paste_server.py', 'spotify_password_store.py', 'README.md', 'LICENSE', 'LICENSE.md'
     ]
     for filename in files_needed:
         if not os.path.exists(filename):
@@ -135,6 +135,24 @@ with zipfile.ZipFile(zip_filename, "w") as file:
                           compress_type=zipfile.ZIP_DEFLATED)
         else:
             file.write(filename, arcname=archive_name, compress_type=zipfile.ZIP_DEFLATED)
+
+    # Package the x86-64 installer so Game Mode can install an isolated Sendspin player.
+    with tempfile.TemporaryDirectory(prefix="solodeck-uv-") as uv_dir:
+        subprocess.run([
+            sys.executable, "-m", "pip", "download", "--no-deps", "--only-binary=:all:",
+            "--platform", "manylinux2014_x86_64", "--dest", uv_dir, "uv==0.9.28",
+        ], check=True)
+        wheel_path, = [os.path.join(uv_dir, name) for name in os.listdir(uv_dir) if name.endswith(".whl")]
+        with zipfile.ZipFile(wheel_path) as wheel:
+            executable, = [name for name in wheel.namelist() if name.endswith(".data/scripts/uv")]
+            entry = zipfile.ZipInfo(f"{plugin_name}/tools/uv")
+            entry.create_system = 3
+            entry.external_attr = 0o100755 << 16
+            file.writestr(entry, wheel.read(executable), compress_type=zipfile.ZIP_DEFLATED)
+            for name in wheel.namelist():
+                if ".dist-info/licenses/" in name:
+                    file.writestr(f"{plugin_name}/tools/uv-licenses/{name.split('/licenses/', 1)[1]}",
+                                  wheel.read(name), compress_type=zipfile.ZIP_DEFLATED)
 
     # 5. Pack the 'dist/' and 'py_modules/' folder structures INSIDE the
     #    pluginname/ directory. Note: there is no 'bin/' anymore because

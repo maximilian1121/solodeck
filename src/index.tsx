@@ -1,8 +1,10 @@
 import { ButtonItem, PanelSection, PanelSectionRow, staticClasses } from "@decky/ui";
 import { definePlugin, routerHook } from "@decky/api";
 import { useEffect, useRef } from "react";
-import { FaSpotify } from "react-icons/fa";
+import { FaMusic } from "react-icons/fa";
 import ConfigPage, { openSoloDeckSettings, SOLODECK_SETTINGS_ROUTE } from "./components/ConfigPage";
+import MusicAssistantLibrary from "./components/musicAssistant/Library";
+import { MUSIC_ASSISTANT_ROUTE } from "./components/musicAssistant/client";
 import SpotifyLibraryRoute from "./components/SpotifyLibraryRoute";
 import { SPOTIFY_LIBRARY_ROUTE } from "./components/spotifyLibraryNavigation";
 import { installQamTab, uninstallQamTab } from "./qamTab";
@@ -26,6 +28,8 @@ export default definePlugin(() => {
     routerHook.addRoute(SPOTIFY_LIBRARY_ROUTE, SpotifyLibraryRoute, {
         exact: true,
     });
+    routerHook.removeRoute(MUSIC_ASSISTANT_ROUTE);
+    routerHook.addRoute(MUSIC_ASSISTANT_ROUTE, MusicAssistantLibrary, { exact: true });
     routerHook.removeRoute(SOLODECK_SETTINGS_ROUTE);
     routerHook.addRoute(SOLODECK_SETTINGS_ROUTE, ConfigPage);
 
@@ -41,10 +45,11 @@ export default definePlugin(() => {
                 </PanelSectionRow>
             </PanelSection>
         ),
-        icon: <FaSpotify />,
+        icon: <FaMusic />,
         onDismount: () => {
             uninstallQamTab();
             routerHook.removeRoute(SPOTIFY_LIBRARY_ROUTE);
+            routerHook.removeRoute(MUSIC_ASSISTANT_ROUTE);
             routerHook.removeRoute(SOLODECK_SETTINGS_ROUTE);
         },
     };

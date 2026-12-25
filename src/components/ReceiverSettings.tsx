@@ -1,27 +1,22 @@
-import { ButtonItem, PanelSection, PanelSectionRow, TextField } from "@decky/ui";
+import { DropdownItem, PanelSection, PanelSectionRow } from "@decky/ui";
 import { useState } from "react";
-import {
-    getDaemonStatus, selectReceiver, startDaemon, stopDaemon,
-    type ActionResult, type DaemonStatus,
-} from "../api";
-import { hintStyle, errorColor, outputStyle } from "../styles";
+import { getDaemonStatus, selectReceiver, type DaemonStatus } from "../api";
+import { errorColor } from "../styles";
 
 export function ReceiverSettings({ status, update }: {
     status: DaemonStatus;
     update: (next: DaemonStatus) => void;
 }) {
-    const [url, setUrl] = useState<string>();
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState("");
-    const sendspin = status.receiver === "sendspin";
-    const address = url ?? status.sendspin_url;
 
-    async function run(action: () => Promise<ActionResult>) {
+    async function changeMode(receiver: DaemonStatus["receiver"]) {
+        if (status.receiver === receiver) return;
         setBusy(true);
         setError("");
         try {
-            const result = await action();
-            if (!result.ok) setError(result.error ?? "Receiver change failed.");
+            const result = await selectReceiver(receiver, status.sendspin_url);
+            if (!result.ok) setError(result.error ?? "Could not switch music modes.");
             update(await getDaemonStatus());
             window.dispatchEvent(new Event("solodeck-receiver-change"));
         } catch (e) {
@@ -31,43 +26,17 @@ export function ReceiverSettings({ status, update }: {
         }
     }
 
-    return <PanelSection title="Music receiver">
+    return <PanelSection title="Music mode">
         <PanelSectionRow>
-            <div style={hintStyle}>
-                {sendspin ? "Music Assistant / Sendspin" : "Spotify / Soloist"}
-                {status.running ? " · Running" : " · Stopped"}
-            </div>
+            <DropdownItem label="Active mode"
+                rgOptions={[
+                    { data: "soloist", label: "Spotify Connect" },
+                    { data: "sendspin", label: "Music Assistant" },
+                ]}
+                selectedOption={status.receiver}
+                disabled={busy}
+                onChange={({ data }) => void changeMode(data)} />
         </PanelSectionRow>
-        <PanelSectionRow>
-            <TextField label="Sendspin server" value={address}
-                description="Leave blank for local discovery or enter a ws:// or wss:// URL. Requires the Sendspin CLI."
-                onChange={e => setUrl(e.target.value)} />
-        </PanelSectionRow>
-        {(!sendspin || address !== status.sendspin_url) && <PanelSectionRow>
-            <ButtonItem layout="below" disabled={busy}
-                onClick={() => run(() => selectReceiver("sendspin", address))}>
-                {sendspin ? "Apply and restart Sendspin" : "Switch to Music Assistant / Sendspin"}
-            </ButtonItem>
-        </PanelSectionRow>}
-        {sendspin && <>
-            <PanelSectionRow>
-                <ButtonItem layout="below" disabled={busy}
-                    onClick={() => run(status.running ? stopDaemon : startDaemon)}>
-                    {status.running ? "Stop Sendspin" : "Start Sendspin"}
-                </ButtonItem>
-            </PanelSectionRow>
-            <PanelSectionRow>
-                <ButtonItem layout="below" disabled={busy}
-                    onClick={() => run(() => selectReceiver("soloist", ""))}>
-                    Switch to Spotify / Soloist
-                </ButtonItem>
-            </PanelSectionRow>
-            {status.output.length > 0 && <PanelSectionRow>
-                <div style={outputStyle}>{status.output.slice(-6).join("\n")}</div>
-            </PanelSectionRow>}
-        </>}
-        {(error || status.error) && <PanelSectionRow>
-            <div style={{ ...hintStyle, color: errorColor }}>{error || status.error}</div>
-        </PanelSectionRow>}
+        {error && <PanelSectionRow><div role="alert" style={{ color: errorColor }}>{error}</div></PanelSectionRow>}
     </PanelSection>;
 }

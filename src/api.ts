@@ -266,3 +266,21 @@ export const forgetSpotifySession = callable<[], ActionResult>("forget_spotify_s
 
 export const selectReceiver = callable<[DaemonStatus["receiver"], string], ActionResult>("select_receiver");
 export const sendspinControl = callable<["Previous" | "PlayPause" | "Next"], ActionResult>("sendspin_control");
+
+export type MusicAssistantStatus = {
+    url: string;
+    device_name: string;
+    signed_in: boolean;
+    installed: boolean;
+    installing: boolean;
+    install_error: string | null;
+    pairing_code: string | null;
+    pairing_state: "waiting" | "code" | "paired" | "failed" | "expired";
+};
+
+export const maStatus = callable<[], MusicAssistantStatus>("ma_status");
+export const maDiscover = callable<[], { name: string; url: string }[]>("ma_discover");
+export const maConnect = callable<[string, string, string, string], ActionResult>("ma_connect");
+export const maDisconnect = callable<[], ActionResult>("ma_disconnect");
+export const maInstallPlayer = callable<[], ActionResult>("ma_install_player");
+export const maCommand = callable<[string, Record<string, unknown>], ActionResult & { data: unknown }>("ma_command");
