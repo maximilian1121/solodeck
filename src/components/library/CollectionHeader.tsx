@@ -1,9 +1,9 @@
 import { Focusable } from "@decky/ui";
 import type { ReactNode, RefObject } from "react";
-import type { SpotifyBrowseItem } from "../../api";
+import type { BrowseItem } from "../../api";
 
 type CollectionHeaderProps = {
-    item: SpotifyBrowseItem;
+    item: BrowseItem;
     artwork: ReactNode;
     headerRef: RefObject<HTMLDivElement | null>;
     onFocusRow: (element: HTMLElement) => void;
@@ -52,7 +52,7 @@ export function CollectionHeader({
                             >
                                 {item.name}
                             </div>
-                            {item.entity_type !== "artist" && (
+                            {(item.entity_type === "album" || item.entity_type === "playlist") && (
                                 <div
                                     style={{
                                         color: "var(--gpColor-Grey)",
@@ -89,7 +89,7 @@ export function CollectionHeader({
 }
 
 type CompactCollectionBarProps = {
-    item: SpotifyBrowseItem;
+    item: BrowseItem;
     image: ReactNode;
     creatorLabel: string;
     visible: boolean;

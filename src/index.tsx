@@ -3,10 +3,8 @@ import { definePlugin, routerHook } from "@decky/api";
 import { useEffect, useRef } from "react";
 import { FaMusic } from "react-icons/fa";
 import ConfigPage, { openSoloDeckSettings, SOLODECK_SETTINGS_ROUTE } from "./components/ConfigPage";
-import MusicAssistantLibrary from "./components/musicAssistant/Library";
-import { MUSIC_ASSISTANT_ROUTE } from "./components/musicAssistant/client";
-import SpotifyLibraryRoute from "./components/SpotifyLibraryRoute";
-import { SPOTIFY_LIBRARY_ROUTE } from "./components/spotifyLibraryNavigation";
+import LibraryRoute from "./components/LibraryRoute";
+import { MUSIC_LIBRARY_ROUTE, LEGACY_MUSIC_ASSISTANT_ROUTE } from "./components/libraryNavigation";
 import { installQamTab, uninstallQamTab } from "./qamTab";
 
 function SoloDeckTitle() {
@@ -24,12 +22,10 @@ function SoloDeckTitle() {
 
 export default definePlugin(() => {
     installQamTab();
-    routerHook.removeRoute(SPOTIFY_LIBRARY_ROUTE);
-    routerHook.addRoute(SPOTIFY_LIBRARY_ROUTE, SpotifyLibraryRoute, {
-        exact: true,
-    });
-    routerHook.removeRoute(MUSIC_ASSISTANT_ROUTE);
-    routerHook.addRoute(MUSIC_ASSISTANT_ROUTE, MusicAssistantLibrary, { exact: true });
+    routerHook.removeRoute(MUSIC_LIBRARY_ROUTE);
+    routerHook.addRoute(MUSIC_LIBRARY_ROUTE, LibraryRoute, { exact: true });
+    routerHook.removeRoute(LEGACY_MUSIC_ASSISTANT_ROUTE);
+    routerHook.addRoute(LEGACY_MUSIC_ASSISTANT_ROUTE, LibraryRoute, { exact: true });
     routerHook.removeRoute(SOLODECK_SETTINGS_ROUTE);
     routerHook.addRoute(SOLODECK_SETTINGS_ROUTE, ConfigPage);
 
@@ -48,8 +44,8 @@ export default definePlugin(() => {
         icon: <FaMusic />,
         onDismount: () => {
             uninstallQamTab();
-            routerHook.removeRoute(SPOTIFY_LIBRARY_ROUTE);
-            routerHook.removeRoute(MUSIC_ASSISTANT_ROUTE);
+            routerHook.removeRoute(MUSIC_LIBRARY_ROUTE);
+            routerHook.removeRoute(LEGACY_MUSIC_ASSISTANT_ROUTE);
             routerHook.removeRoute(SOLODECK_SETTINGS_ROUTE);
         },
     };

@@ -1,15 +1,18 @@
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import overlayImage from "../../overlay.png";
-import { getTrackMetadata, type SpotifyLyricLine, type SpotifyLyrics } from "../../api";
+import type { LyricLine, TrackLyrics } from "../../api";
 import {
     getPlaybackProgressSnapshot,
     getPlaybackSnapshot,
     subscribePlaybackProgress,
     subscribePlaybackSnapshot,
+    type PlaybackSnapshot,
+    type PlaybackProgressSnapshot,
 } from "../playbackSnapshot";
-import { coverQuality, getTrackPalette, largestCoverUrl, loadTrackLyrics, precacheTrack } from "./homePrecache";
+import type { HomeMediaProvider } from "../library/provider";
+import { coverQuality, getTrackPalette, largestCoverUrl } from "./homePrecache";
 
-function splitTimedText(line: SpotifyLyricLine) {
+function splitTimedText(line: LyricLine) {
     const timings = line.syllables?.length ? line.syllables : line.word_timings;
     if (!timings?.length) return null;
     const count = timings.reduce((sum, timing) => sum + timing.num_chars, 0);
@@ -33,18 +36,26 @@ function splitTimedText(line: SpotifyLyricLine) {
     return segments.length ? segments : null;
 }
 
-export default function HomePage() {
-    const playback = useSyncExternalStore(
+export default function HomePage({ playbackOverride, progressOverride, mediaProvider, providedLyrics }: {
+    playbackOverride?: PlaybackSnapshot;
+    progressOverride?: PlaybackProgressSnapshot;
+    mediaProvider?: HomeMediaProvider;
+    providedLyrics?: TrackLyrics | null;
+}) {
+    const storedPlayback = useSyncExternalStore(
         subscribePlaybackSnapshot,
         getPlaybackSnapshot,
         getPlaybackSnapshot,
     );
-    const progress = useSyncExternalStore(
+    const storedProgress = useSyncExternalStore(
         subscribePlaybackProgress,
         getPlaybackProgressSnapshot,
         getPlaybackProgressSnapshot,
     );
-    const [lyrics, setLyrics] = useState<SpotifyLyrics | null>(null);
+    const playback = playbackOverride ?? storedPlayback;
+    const progress = progressOverride ?? storedProgress;
+    const [fetchedLyrics, setLyrics] = useState<TrackLyrics | null>(null);
+    const lyrics = providedLyrics ?? fetchedLyrics;
     const [loading, setLoading] = useState(false);
     const [positionMs, setPositionMs] = useState(progress.positionMs);
     const [coverColors, setCoverColors] = useState<[string, string]>(["#14251f", "#28203c"]);
@@ -72,12 +83,12 @@ export default function HomePage() {
     useEffect(() => {
         let active = true;
         setCoverUpgrade(null);
-        if (!uri || coverQuality(covers.find((cover) => cover.url === selectedCover) ?? {}) >= 640 * 640) {
+        if (!mediaProvider || !uri || coverQuality(covers.find((cover) => cover.url === selectedCover) ?? {}) >= 640 * 640) {
             return () => { active = false; };
         }
         // Soloist's immediate playback update can contain only a thumbnail.
         // Enrich just the artwork in the background; track details render at once.
-        getTrackMetadata(uri)
+        mediaProvider.getTrackDetails(uri)
             .then((item) => {
                 const bestCover = largestCoverUrl(item);
                 if (active && bestCover) setCoverUpgrade({ uri, url: bestCover });
@@ -86,11 +97,11 @@ export default function HomePage() {
                 console.warn("solodeck: could not load high-resolution cover art", error);
             });
         return () => { active = false; };
-    }, [uri, selectedCover]);
+    }, [mediaProvider, uri, selectedCover]);
 
     useEffect(() => {
-        playback.upcomingTracks.slice(0, 2).forEach(precacheTrack);
-    }, [playback.upcomingTracks]);
+        if (mediaProvider) playback.upcomingTracks.slice(0, 2).forEach(mediaProvider.precacheTrack);
+    }, [mediaProvider, playback.upcomingTracks]);
 
     useEffect(() => {
         function updatePosition() {
@@ -98,21 +109,21 @@ export default function HomePage() {
             setPositionMs(Math.min(progress.durationMs || Number.MAX_SAFE_INTEGER, progress.positionMs + elapsed));
         }
         updatePosition();
-        if (!progress.isPlaying || !hasTimedText) return;
+        if (!progress.isPlaying || !isSynced) return;
         const timer = window.setInterval(updatePosition, 50);
         return () => window.clearInterval(timer);
-    }, [progress, hasTimedText]);
+    }, [progress, isSynced]);
 
     useEffect(() => {
         let active = true;
-        if (!uri) {
+        if (!mediaProvider || !uri) {
             setLyrics(null);
             setLoading(false);
             return () => { active = false; };
         }
         setLyrics(null);
         setLoading(true);
-        loadTrackLyrics(uri)
+        mediaProvider.getLyrics(uri)
             .then((result) => {
                 if (active) setLyrics(result);
             })
@@ -120,7 +131,7 @@ export default function HomePage() {
                 if (active) setLoading(false);
             });
         return () => { active = false; };
-    }, [uri]);
+    }, [mediaProvider, uri]);
 
     useEffect(() => {
         if (!uri || !coverUrl) return;

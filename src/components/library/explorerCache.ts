@@ -1,20 +1,20 @@
-import type { SpotifyBrowseItem, SpotifyContextTrack } from "../../api";
+import type { BrowseItem, ContextTrack } from "../../api";
 import type { TrackItem } from "../TrackDetailsFocusable";
 
 export type CachedExplorerPage = {
     cachedAt: number;
-    albums?: SpotifyBrowseItem[];
+    albums?: BrowseItem[];
     albumsNextOffset?: number | null;
-    tracks?: SpotifyContextTrack[];
+    tracks?: ContextTrack[];
     tracksNextOffset?: number | null;
     tracksComplete?: boolean;
 };
 
-export type SpotifyExplorerCache = {
+export type ExplorerCache = {
     cachedAt: number;
-    playlists: SpotifyBrowseItem[];
-    albums: SpotifyBrowseItem[];
-    artists: SpotifyBrowseItem[];
+    playlists: BrowseItem[];
+    albums: BrowseItem[];
+    artists: BrowseItem[];
     pages: Record<string, CachedExplorerPage>;
 };
 
@@ -30,10 +30,10 @@ export function clearExplorerCache() {
 }
 const SPOTIFY_EXPLORER_CACHE_MAX_PAGES = 12;
 const SPOTIFY_EXPLORER_CACHE_MAX_TRACKS_PER_PAGE = 200;
-export const SPOTIFY_EXPLORER_CACHE_MAX_ITEMS_PER_SECTION = 1000;
-export const SPOTIFY_TRACK_PAGE_REFRESH_COOLDOWN_MS = 60_000;
-export const SPOTIFY_ARTIST_PAGE_CACHE_TTL_MS = 30 * 60_000;
-export const SPOTIFY_TRACK_PAGE_SIZE = 30;
+export const EXPLORER_CACHE_MAX_ITEMS_PER_SECTION = 1000;
+export const TRACK_PAGE_REFRESH_COOLDOWN_MS = 60_000;
+export const ARTIST_PAGE_CACHE_TTL_MS = 30 * 60_000;
+export const TRACK_PAGE_SIZE = 30;
 
 export function getQuotaRetrySeconds(error: string | undefined) {
     if (!error || !/QUOTA_EXCEEDED|app quota exceeded/i.test(error)) {
@@ -46,9 +46,9 @@ export function getQuotaRetrySeconds(error: string | undefined) {
     return retrySeconds ? Math.max(1, Number(retrySeconds[1])) : null;
 }
 
-function isBrowseItem(value: unknown): value is SpotifyBrowseItem {
+function isBrowseItem(value: unknown): value is BrowseItem {
     if (!value || typeof value !== "object") return false;
-    const item = value as Partial<SpotifyBrowseItem>;
+    const item = value as Partial<BrowseItem>;
     return (
         typeof item.uri === "string" &&
         typeof item.name === "string" &&
@@ -59,8 +59,8 @@ function isBrowseItem(value: unknown): value is SpotifyBrowseItem {
     );
 }
 
-export function readSpotifyExplorerCache(): SpotifyExplorerCache {
-    const emptyCache: SpotifyExplorerCache = {
+export function readSpotifyExplorerCache(): ExplorerCache {
+    const emptyCache: ExplorerCache = {
         cachedAt: 0,
         playlists: [],
         albums: [],
@@ -74,7 +74,7 @@ export function readSpotifyExplorerCache(): SpotifyExplorerCache {
         if (!serialized) return emptyCache;
         const parsed: unknown = JSON.parse(serialized);
         if (!parsed || typeof parsed !== "object") return emptyCache;
-        const cache = parsed as Partial<SpotifyExplorerCache>;
+        const cache = parsed as Partial<ExplorerCache>;
         const pages: Record<string, CachedExplorerPage> = {};
         if (cache.pages && typeof cache.pages === "object") {
             Object.entries(cache.pages)
@@ -90,7 +90,7 @@ export function readSpotifyExplorerCache(): SpotifyExplorerCache {
                     const validTracks = Array.isArray(page.tracks)
                         ? page.tracks
                               .filter(
-                                  (entry): entry is SpotifyContextTrack =>
+                                  (entry): entry is ContextTrack =>
                                       Boolean(entry) &&
                                       typeof entry.position === "number" &&
                                       Boolean(entry.item) &&
@@ -145,17 +145,17 @@ export function readSpotifyExplorerCache(): SpotifyExplorerCache {
             playlists: Array.isArray(cache.playlists)
                 ? cache.playlists
                       .filter(isBrowseItem)
-                      .slice(0, SPOTIFY_EXPLORER_CACHE_MAX_ITEMS_PER_SECTION)
+                      .slice(0, EXPLORER_CACHE_MAX_ITEMS_PER_SECTION)
                 : [],
             albums: Array.isArray(cache.albums)
                 ? cache.albums
                       .filter(isBrowseItem)
-                      .slice(0, SPOTIFY_EXPLORER_CACHE_MAX_ITEMS_PER_SECTION)
+                      .slice(0, EXPLORER_CACHE_MAX_ITEMS_PER_SECTION)
                 : [],
             artists: Array.isArray(cache.artists)
                 ? cache.artists
                       .filter(isBrowseItem)
-                      .slice(0, SPOTIFY_EXPLORER_CACHE_MAX_ITEMS_PER_SECTION)
+                      .slice(0, EXPLORER_CACHE_MAX_ITEMS_PER_SECTION)
                 : [],
             pages,
         };
@@ -165,7 +165,7 @@ export function readSpotifyExplorerCache(): SpotifyExplorerCache {
     }
 }
 
-export function writeSpotifyExplorerCache(cache: SpotifyExplorerCache) {
+export function writeSpotifyExplorerCache(cache: ExplorerCache) {
     try {
         const pages = Object.fromEntries(
             Object.entries(cache.pages).map(([uri, page]) => {
@@ -206,10 +206,10 @@ export function writeSpotifyExplorerCache(cache: SpotifyExplorerCache) {
 }
 
 export function cacheExplorerPage(
-    cache: SpotifyExplorerCache,
+    cache: ExplorerCache,
     uri: string,
     page: CachedExplorerPage,
-): SpotifyExplorerCache {
+): ExplorerCache {
     const mergedPage = {
         ...cache.pages[uri],
         ...page,
@@ -273,7 +273,7 @@ export function trackArtist(item: TrackItem): string {
     );
 }
 
-export function isSpotifyDj(item: SpotifyBrowseItem | null | undefined): boolean {
+export function isSpotifyDj(item: BrowseItem | null | undefined): boolean {
     if (!item || item.entity_type === "artist") return false;
     return (
         item.name.trim().toLowerCase() === "dj" &&

@@ -36,9 +36,9 @@ Choose **Music Assistant** under **solodeck → General → Active mode**. Open 
 3. In Music Assistant, go to **Settings → Players → Add player**, select
    **solodeck**, and choose **Pair device**. Enter the code shown under
    **Play on this Deck** in SoloDeck. Sendspin remembers the pairing.
-4. Open **Music Assistant library** from Quick Access to browse providers and
-   your library, search, manage favorites and the queue, and control playback.
-   Choose the Deck or any available player you have access to.
+4. Open **Browse Library** from Quick Access. Both modes use the same library
+   and playback views. In Music Assistant mode, you can browse providers, manage
+   favorites and the queue, and choose any available player you can access.
 
 The player advertises itself over the local network by default. If the server
 cannot discover the Deck, enter its Sendspin WebSocket address under **Player

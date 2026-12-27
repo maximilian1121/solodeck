@@ -1,13 +1,5 @@
-import { Navigation } from "@decky/ui";
 import { useCallback, useEffect, useState } from "react";
 import { maCommand, maStatus, type MusicAssistantStatus } from "../../api";
-
-export const MUSIC_ASSISTANT_ROUTE = "/solodeck/music-assistant";
-
-export function openMusicAssistant() {
-    Navigation.Navigate(MUSIC_ASSISTANT_ROUTE);
-    Navigation.CloseSideMenus();
-}
 
 export type Media = {
     name: string;
@@ -18,14 +10,27 @@ export type Media = {
     media_type: string;
     duration?: number;
     favorite?: boolean;
-    artists?: { name: string }[];
+    artists?: Media[];
+    album?: Media;
+    image?: MediaImage;
+    metadata?: { images?: MediaImage[]; lyrics?: string | null; lrc_lyrics?: string | null };
+};
+
+export type MediaImage = {
+    type?: string;
+    path: string;
+    provider?: string;
+    proxy_id?: string;
+    remotely_accessible?: boolean;
 };
 
 export type QueueItem = {
     queue_item_id: string;
+    origin?: { container?: Media };
     name: string;
     media_item?: Media;
     duration?: number;
+    image?: MediaImage;
 };
 
 type Player = {
@@ -36,7 +41,7 @@ type Player = {
     volume_level?: number | null;
     volume_muted?: boolean | null;
     playback_state?: string;
-    current_media?: { title?: string; artist?: string };
+    current_media?: { title?: string; artist?: string; image_url?: string; duration?: number };
 };
 
 type Queue = {
@@ -45,6 +50,7 @@ type Queue = {
     current_item?: QueueItem;
     current_index?: number | null;
     elapsed_time?: number;
+    elapsed_time_last_updated?: number;
     shuffle_enabled?: boolean;
     repeat_mode?: "off" | "all" | "one";
 };
@@ -62,7 +68,7 @@ export function errorMessage(error: unknown) {
 export function useMusicAssistant() {
     const [status, setStatus] = useState<MusicAssistantStatus>();
     const [players, setPlayers] = useState<Player[]>([]);
-    const [override, setOverride] = useState<{ url: string; playerId: string }>();
+    const [, updateSelection] = useState(0);
     const [playerQueue, setPlayerQueue] = useState<{ playerId: string; url: string; queue: Queue | null }>();
     const [queueError, setQueueError] = useState("");
     const [error, setError] = useState("");
@@ -71,7 +77,7 @@ export function useMusicAssistant() {
     const refresh = useCallback(() => setRefreshKey(value => value + 1), []);
     const url = status?.url;
     const playerKey = `solodeck-ma-player:${url ?? ""}`;
-    const savedId = override?.url === url ? override?.playerId : window.localStorage.getItem(playerKey);
+    const savedId = url ? window.localStorage.getItem(playerKey) : null;
     const available = players.filter(player => player.available);
     const localPlayers = available.filter(player => player.name === status?.device_name);
     const player = savedId
@@ -89,10 +95,13 @@ export function useMusicAssistant() {
         const update = () => maStatus().then(next => {
             if (active) setStatus(next);
         }).catch(e => { if (active) setError(errorMessage(e)); });
+        const select = () => updateSelection(value => value + 1);
         void update();
+        window.addEventListener("solodeck-ma-player-change", select);
         window.addEventListener("solodeck-receiver-change", update);
         return () => {
             active = false;
+            window.removeEventListener("solodeck-ma-player-change", select);
             window.removeEventListener("solodeck-receiver-change", update);
         };
     }, []);
@@ -162,7 +171,7 @@ export function useMusicAssistant() {
     }
 
     return {
-        status, player, playerId, queue, queueId, error: actionError || error || (playerId ? queueError : ""),
+        status, player, playerId, queue, queueId, connectionError: error, error: actionError || error || (playerId ? queueError : ""),
         players: available,
         select(playerId: string) {
             if (!url) return;
@@ -170,9 +179,9 @@ export function useMusicAssistant() {
             setPlayerQueue(undefined);
             setQueueError("");
             setActionError("");
-            setOverride({ url, playerId });
+            window.dispatchEvent(new Event("solodeck-ma-player-change"));
         },
-        act,
+        act, refresh,
     };
 }
 

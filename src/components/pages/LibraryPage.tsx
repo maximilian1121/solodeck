@@ -18,21 +18,17 @@ import {
     FaPlay,
     FaSearch,
     FaUser,
+    FaVolumeUp,
 } from "react-icons/fa";
 import {
-    getSpotifyAlbumPage,
-    getSpotifyPlaylistPage,
-    getWebApiArtistAlbums,
-    getWebApiLibrary,
     HomeBrowseItem,
     SearchBrowseItem,
-    searchWebApi,
-    type SpotifyBrowseItem,
-    type SpotifyContextTrack,
-    type SpotifySearchResults,
+    type BrowseItem,
+    type ContextTrack,
+    type LibrarySearchResults,
 } from "../../api";
 import { type TrackItem } from "../TrackDetailsFocusable";
-import { openSoloDeckSettings } from "../ConfigPage";
+import type { LibraryPlayback, LibraryProvider } from "../library/provider";
 import { CollectionHeader } from "../library/CollectionHeader";
 import BrowsePage from "../library/BrowsePage";
 import HomePage from "./HomePage";
@@ -44,14 +40,13 @@ import {
     cacheExplorerPage,
     getQuotaRetrySeconds,
     quietMessageStyle,
-    readSpotifyExplorerCache,
     sectionHeadingStyle,
-    SPOTIFY_ARTIST_PAGE_CACHE_TTL_MS,
-    SPOTIFY_EXPLORER_CACHE_MAX_ITEMS_PER_SECTION,
-    SPOTIFY_TRACK_PAGE_SIZE,
-    SPOTIFY_TRACK_PAGE_REFRESH_COOLDOWN_MS,
+    type ExplorerCache,
+    ARTIST_PAGE_CACHE_TTL_MS,
+    EXPLORER_CACHE_MAX_ITEMS_PER_SECTION,
+    TRACK_PAGE_SIZE,
+    TRACK_PAGE_REFRESH_COOLDOWN_MS,
     trackArtist,
-    writeSpotifyExplorerCache,
 } from "../library/explorerCache";
 import {
     getPlaybackSnapshot,
@@ -60,38 +55,37 @@ import {
 
 type BrowseNav = "reset" | "push" | "keep";
 
-const SettingsBrowseItem: SpotifyBrowseItem = {
+const SettingsBrowseItem: BrowseItem = {
     uri: "solodeck:settings",
     name: "Settings",
     entity_type: "home",
     image_url: null,
 };
 
-export default function SpotifyLibraryPage({
+export default function LibraryPage({
     onBack,
-    onPlayTrack,
+    provider,
+    playbackControls,
     initialBrowseItem,
 }: {
     onBack: () => void;
-    onPlayTrack: (
-        item: TrackItem,
-        contextUri?: string,
-        position?: number,
-    ) => Promise<{ ok: boolean; error?: string }>;
-    initialBrowseItem?: SpotifyBrowseItem;
+    provider: LibraryProvider;
+    playbackControls: LibraryPlayback;
+    initialBrowseItem?: BrowseItem;
 }) {
-    const playback = useSyncExternalStore(
+    const storedPlayback = useSyncExternalStore(
         subscribePlaybackSnapshot,
         getPlaybackSnapshot,
         getPlaybackSnapshot,
     );
-    const [explorerCache, setExplorerCache] = useState(
-        readSpotifyExplorerCache,
-    );
+    const playback = playbackControls.snapshot ?? storedPlayback;
+    const [explorerCache, setExplorerCache] = useState<ExplorerCache>(() => provider.readCache?.() ?? {
+        cachedAt: 0, playlists: [], albums: [], artists: [], pages: {},
+    });
     const [library, setLibrary] = useState<{
-        playlists: SpotifyBrowseItem[];
-        albums: SpotifyBrowseItem[];
-        artists: SpotifyBrowseItem[];
+        playlists: BrowseItem[];
+        albums: BrowseItem[];
+        artists: BrowseItem[];
     }>(() => ({
         playlists: explorerCache.playlists,
         albums: explorerCache.albums,
@@ -115,20 +109,20 @@ export default function SpotifyLibraryPage({
         "all" | "tracks" | "albums" | "artists" | "playlists"
     >("all");
     const [searchResults, setSearchResults] =
-        useState<SpotifySearchResults | null>(null);
+        useState<LibrarySearchResults | null>(null);
     const [searchLoading, setSearchLoading] = useState(false);
-    const [browseItem, setBrowseItem] = useState<SpotifyBrowseItem | null>(
+    const [browseItem, setBrowseItem] = useState<BrowseItem | null>(
         initialBrowseItem ?? HomeBrowseItem,
     );
-    const [breadcrumbPath, setBreadcrumbPath] = useState<SpotifyBrowseItem[]>(
+    const [breadcrumbPath, setBreadcrumbPath] = useState<BrowseItem[]>(
         [],
     );
-    const [albums, setAlbums] = useState<SpotifyBrowseItem[]>([]);
+    const [albums, setAlbums] = useState<BrowseItem[]>([]);
     const [albumsNextOffset, setAlbumsNextOffset] = useState<number | null>(
         null,
     );
     const [loadingMoreAlbums, setLoadingMoreAlbums] = useState(false);
-    const [tracks, setTracks] = useState<SpotifyContextTrack[]>([]);
+    const [tracks, setTracks] = useState<ContextTrack[]>([]);
     const [tracksNextOffset, setTracksNextOffset] = useState<number | null>(
         null,
     );
@@ -137,6 +131,7 @@ export default function SpotifyLibraryPage({
     const [contentLoading, setContentLoading] = useState(false);
     const [contentError, setContentError] = useState("");
     const [playError, setPlayError] = useState("");
+    const [favorites, setFavorites] = useState<Record<string, boolean>>({});
     const [quotaUntil, setQuotaUntil] = useState<number | null>(null);
     const [quotaNow, setQuotaNow] = useState(Date.now);
     const [refreshClock, setRefreshClock] = useState(Date.now);
@@ -189,7 +184,7 @@ export default function SpotifyLibraryPage({
                   0,
                   Math.ceil(
                       (cachedBrowsePage.cachedAt +
-                          SPOTIFY_TRACK_PAGE_REFRESH_COOLDOWN_MS -
+                          TRACK_PAGE_REFRESH_COOLDOWN_MS -
                           refreshClock) /
                           1000,
                   ),
@@ -303,19 +298,19 @@ export default function SpotifyLibraryPage({
     );
 
     useEffect(() => {
-        writeSpotifyExplorerCache(explorerCache);
-    }, [explorerCache]);
+        provider.writeCache?.(explorerCache);
+    }, [explorerCache, provider]);
 
     useEffect(() => {
         let cancelled = false;
         setLibraryRefreshing(true);
         setLibraryError("");
-        getWebApiLibrary()
+        provider.getLibrary()
             .then((result) => {
                 if (cancelled) return;
                 if (!result.ok) {
                     setLibraryError(
-                        result.error ?? "Could not load your Spotify library.",
+                        result.error ?? `Could not load your ${provider.name} library.`,
                     );
                     return;
                 }
@@ -330,15 +325,15 @@ export default function SpotifyLibraryPage({
                     cachedAt: Date.now(),
                     playlists: nextLibrary.playlists.slice(
                         0,
-                        SPOTIFY_EXPLORER_CACHE_MAX_ITEMS_PER_SECTION,
+                        EXPLORER_CACHE_MAX_ITEMS_PER_SECTION,
                     ),
                     albums: nextLibrary.albums.slice(
                         0,
-                        SPOTIFY_EXPLORER_CACHE_MAX_ITEMS_PER_SECTION,
+                        EXPLORER_CACHE_MAX_ITEMS_PER_SECTION,
                     ),
                     artists: nextLibrary.artists.slice(
                         0,
-                        SPOTIFY_EXPLORER_CACHE_MAX_ITEMS_PER_SECTION,
+                        EXPLORER_CACHE_MAX_ITEMS_PER_SECTION,
                     ),
                 }));
                 setLibraryError("");
@@ -346,10 +341,10 @@ export default function SpotifyLibraryPage({
             .catch((error: unknown) => {
                 if (!cancelled) {
                     console.error(
-                        "solodeck: failed to load Spotify library",
+                        `solodeck: failed to load ${provider.name} library`,
                         error,
                     );
-                    setLibraryError("Could not load your Spotify library.");
+                    setLibraryError(`Could not load your ${provider.name} library.`);
                 }
             })
             .finally(() => {
@@ -361,7 +356,7 @@ export default function SpotifyLibraryPage({
         return () => {
             cancelled = true;
         };
-    }, [initialBrowseItem?.uri, libraryRetry]);
+    }, [initialBrowseItem?.uri, libraryRetry, provider]);
 
     useEffect(
         () => () => {
@@ -381,16 +376,16 @@ export default function SpotifyLibraryPage({
         setSearchResults(null);
         setSearchLoading(true);
         const timer = window.setTimeout(() => {
-            searchWebApi(query)
+            provider.search(query)
                 .then((result) => {
                     if (!cancelled) setSearchResults(result);
                 })
                 .catch((error: unknown) => {
                     if (!cancelled) {
-                        console.error("solodeck: Spotify search failed", error);
+                        console.error(`solodeck: ${provider.name} search failed`, error);
                         setSearchResults({
                             ok: false,
-                            error: "Spotify search failed.",
+                            error: `${provider.name} search failed.`,
                         });
                     }
                 })
@@ -402,20 +397,16 @@ export default function SpotifyLibraryPage({
             cancelled = true;
             window.clearTimeout(timer);
         };
-    }, [searchText]);
+    }, [searchText, provider]);
 
     const openBrowseItem = async (
-        item: SpotifyBrowseItem,
+        item: BrowseItem,
         {
             forceRefresh = false,
             nav = "reset",
         }: { forceRefresh?: boolean; nav?: BrowseNav } = {},
     ) => {
-        if (
-            item.entity_type === "playlist" ||
-            item.entity_type === "album" ||
-            item.entity_type === "artist"
-        ) {
+        if (item.entity_type !== "home") {
             setCollectionHeaderCollapsed(false);
             if (detailsScrollRef.current)
                 detailsScrollRef.current.scrollTop = 0;
@@ -427,7 +418,7 @@ export default function SpotifyLibraryPage({
         const refreshCooldownRemaining =
             cachedPage?.tracks !== undefined
                 ? cachedPage.cachedAt +
-                  SPOTIFY_TRACK_PAGE_REFRESH_COOLDOWN_MS -
+                  TRACK_PAGE_REFRESH_COOLDOWN_MS -
                   Date.now()
                 : 0;
         if (forceRefresh && refreshCooldownRemaining > 0) {
@@ -465,7 +456,7 @@ export default function SpotifyLibraryPage({
         const cachedTracks = cachedPage?.tracks ?? [];
         const initialCachedTracks = cachedTracks.slice(
             0,
-            SPOTIFY_TRACK_PAGE_SIZE,
+            TRACK_PAGE_SIZE,
         );
         const firstUnshownCachedTrack =
             cachedTracks[initialCachedTracks.length];
@@ -501,11 +492,7 @@ export default function SpotifyLibraryPage({
                     return;
                 }
                 setContentLoading(true);
-                const fetchPage =
-                    item.entity_type === "playlist"
-                        ? getSpotifyPlaylistPage
-                        : getSpotifyAlbumPage;
-                const result = await fetchPage(item.uri, 0, forceRefresh);
+                const result = await provider.getTracks(item, 0, forceRefresh);
                 if (!result.ok)
                     throw new Error(result.error ?? "Could not load tracks.");
                 if (requestId !== contentRequestRef.current) return;
@@ -526,12 +513,12 @@ export default function SpotifyLibraryPage({
                     !forceRefresh &&
                     cachedPage?.albums &&
                     Date.now() - cachedPage.cachedAt <
-                        SPOTIFY_ARTIST_PAGE_CACHE_TTL_MS
+                        ARTIST_PAGE_CACHE_TTL_MS
                 ) {
                     return;
                 }
                 setContentLoading(true);
-                const result = await getWebApiArtistAlbums(item.uri, 0);
+                const result = await provider.getArtistAlbums(item, 0, forceRefresh);
                 if (!result.ok)
                     throw new Error(result.error ?? "Could not load artist.");
                 if (requestId !== contentRequestRef.current) return;
@@ -545,13 +532,20 @@ export default function SpotifyLibraryPage({
                         albumsNextOffset: result.next_offset ?? null,
                     }),
                 );
+            } else if (item.entity_type === "folder" && provider.getFolder) {
+                const result = await provider.getFolder(item, 0);
+                if (requestId !== contentRequestRef.current) return;
+                setAlbums(result.collections);
+                setAlbumsNextOffset(result.nextOffset);
+                setTracks(result.tracks);
+                setTracksNextOffset(null);
             }
         } catch (error) {
             if (requestId !== contentRequestRef.current) return;
             setContentError(
                 error instanceof Error
                     ? error.message
-                    : "Could not load Spotify content.",
+                    : `Could not load ${provider.name} content.`,
             );
         } finally {
             if (requestId === contentRequestRef.current)
@@ -588,7 +582,7 @@ export default function SpotifyLibraryPage({
             if (nextCachedIndex >= 0) {
                 const cachedBatch = cachedTracks.slice(
                     nextCachedIndex,
-                    nextCachedIndex + SPOTIFY_TRACK_PAGE_SIZE,
+                    nextCachedIndex + TRACK_PAGE_SIZE,
                 );
                 const nextVisiblePosition =
                     cachedTracks[nextCachedIndex + cachedBatch.length]
@@ -603,11 +597,7 @@ export default function SpotifyLibraryPage({
                 return;
             }
 
-            const fetchPage =
-                item.entity_type === "playlist"
-                    ? getSpotifyPlaylistPage
-                    : getSpotifyAlbumPage;
-            const result = await fetchPage(item.uri, offset);
+            const result = await provider.getTracks(item, offset);
             if (!result.ok)
                 throw new Error(result.error ?? "Could not load more tracks.");
             if (requestId !== contentRequestRef.current) return;
@@ -647,10 +637,10 @@ export default function SpotifyLibraryPage({
         if (initialBrowseItem) void openBrowseItem(initialBrowseItem);
     }, [initialBrowseItem?.uri]);
 
-    const loadMoreArtistAlbums = async () => {
+    const loadMoreCollections = async () => {
         if (
             !browseItem ||
-            browseItem.entity_type !== "artist" ||
+            (browseItem.entity_type !== "artist" && browseItem.entity_type !== "folder") ||
             albumsNextOffset === null ||
             loadingMoreAlbums
         ) {
@@ -662,7 +652,15 @@ export default function SpotifyLibraryPage({
         setLoadingMoreAlbums(true);
         setContentError("");
         try {
-            const result = await getWebApiArtistAlbums(artistUri, offset);
+            if (browseItem.entity_type === "folder" && provider.getFolder) {
+                const result = await provider.getFolder(browseItem, offset);
+                if (requestId !== contentRequestRef.current) return;
+                setAlbums(current => [...current, ...result.collections]);
+                setTracks(current => [...current, ...result.tracks]);
+                setAlbumsNextOffset(result.nextOffset);
+                return;
+            }
+            const result = await provider.getArtistAlbums(browseItem, offset);
             if (!result.ok)
                 throw new Error(
                     result.error ?? "Could not load more artist albums.",
@@ -713,11 +711,11 @@ export default function SpotifyLibraryPage({
         if (!item.uri) return;
         setPlayError("");
         try {
-            const result = await onPlayTrack(item, contextUri, position);
+            const result = await playbackControls.play(item, contextUri, position);
             if (!result.ok)
                 setPlayError(result.error ?? "Could not start playback.");
         } catch (error) {
-            console.error("solodeck: failed to start Spotify playback", error);
+            console.error(`solodeck: failed to start ${provider.name} playback`, error);
             setPlayError(
                 error instanceof Error
                     ? error.message
@@ -740,7 +738,7 @@ export default function SpotifyLibraryPage({
         cursor: "pointer",
     };
 
-    // Resolve a string icon name (from SpotifyBrowseItem.icon) to an FA icon.
+    // Resolve a string icon name (from BrowseItem.icon) to an FA icon.
     function iconNameToElement(
         name: string,
         size: number,
@@ -853,11 +851,12 @@ export default function SpotifyLibraryPage({
     };
 
     const renderBrowseButton = (
-        item: SpotifyBrowseItem,
-        onClick: () => void,
+        item: BrowseItem,
+        onClick: (() => void) | undefined,
         selected = false,
         scrollRef: RefObject<HTMLDivElement | null> = detailsScrollRef,
         icon?: string | React.ReactNode,
+        openMenu?: (target: HTMLElement) => void,
     ) => {
         const currentlyPlaying =
             (item.entity_type === "playlist" &&
@@ -870,6 +869,7 @@ export default function SpotifyLibraryPage({
                 key={item.uri}
                 item={item}
                 onClick={onClick}
+                onOpenMenu={openMenu}
                 selected={selected}
                 currentlyPlaying={currentlyPlaying}
                 image={browseImage(
@@ -893,7 +893,7 @@ export default function SpotifyLibraryPage({
     };
 
     const renderTrackButton = (
-        entry: SpotifyContextTrack,
+        entry: ContextTrack,
         contextUri?: string,
     ) => {
         const title =
@@ -937,6 +937,22 @@ export default function SpotifyLibraryPage({
             showContextMenu(
                 <TrackContextMenu
                     title={title}
+                    actions={playbackControls.trackActions?.({
+                        ...entry.item,
+                        favorite: entry.item.uri ? favorites[entry.item.uri] ?? entry.item.favorite : entry.item.favorite,
+                    }).map(action => ({
+                        label: action.label,
+                        run: async () => {
+                            setPlayError("");
+                            const result = await action.run();
+                            if (!result.ok) setPlayError(result.error ?? "Could not update this track.");
+                            const uri = entry.item.uri;
+                            const favorite = result.favorite;
+                            if (result.ok && uri && favorite !== undefined) {
+                                setFavorites(current => ({ ...current, [uri]: favorite }));
+                            }
+                        },
+                    }))}
                     artists={artists}
                     albumAvailable={Boolean(albumUri && albumName)}
                     onOpenAlbum={() => {
@@ -1174,11 +1190,25 @@ export default function SpotifyLibraryPage({
                         )}
                         {renderBrowseButton(
                             SettingsBrowseItem,
-                            openSoloDeckSettings,
+                            provider.onSettings,
                             false,
                             libraryScrollRef,
                             <FaCog aria-hidden="true" />,
                         )}
+                        {playbackControls.output && renderBrowseButton(
+                            { ...SettingsBrowseItem, uri: "solodeck:output", name: playbackControls.output.label },
+                            undefined,
+                            false,
+                            libraryScrollRef,
+                            <FaVolumeUp aria-hidden="true" />,
+                            playbackControls.output.open,
+                        )}
+                        {provider.shortcuts?.map(item => renderBrowseButton(
+                            item,
+                            () => void openBrowseItem(item),
+                            browseItem?.uri === item.uri,
+                            libraryScrollRef,
+                        ))}
                         {renderFocusableHeading("Playlists", libraryScrollRef, {
                             fontSize: "14px",
                             fontWeight: 600,
@@ -1294,16 +1324,13 @@ export default function SpotifyLibraryPage({
                             ? "Loading more tracks..."
                             : page === "browse" &&
                               (albums.length > 0 || tracks.length > 0
-                                  ? "Refreshing Spotify..."
-                                  : "Loading Spotify...")}
+                                  ? `Refreshing ${provider.name}...`
+                                  : `Loading ${provider.name}...`)}
                     </div>
                     <div
                         ref={detailsScrollRef}
                         onScroll={(event) => {
-                            const isCollection =
-                                browseItem?.entity_type === "playlist" ||
-                                browseItem?.entity_type === "album" ||
-                                browseItem?.entity_type === "artist";
+                            const isCollection = Boolean(browseItem && browseItem.entity_type !== "home");
                             const viewport =
                                 event.currentTarget.getBoundingClientRect();
                             const header =
@@ -1339,6 +1366,7 @@ export default function SpotifyLibraryPage({
                     >
                         {page === "search" ? (
                             <SearchPanel
+                                providerName={provider.name}
                                 searchText={searchText}
                                 onSearchTextChange={setSearchText}
                                 searchLoading={searchLoading}
@@ -1354,6 +1382,7 @@ export default function SpotifyLibraryPage({
                         ) : page === "browse" && browseItem ? (
                             <BrowsePage
                                 item={browseItem}
+                                unavailableMessage={provider.unavailableCollectionMessage?.(browseItem)}
                                 collapsed={collectionHeaderCollapsed}
                                 breadcrumbPath={breadcrumbPath}
                                 onSelectBreadcrumb={(crumb, index) => {
@@ -1414,7 +1443,7 @@ export default function SpotifyLibraryPage({
                                     })
                                 }
                                 onLoadMoreAlbums={() =>
-                                    void loadMoreArtistAlbums()
+                                    void loadMoreCollections()
                                 }
                                 renderHeading={(label) =>
                                     renderFocusableHeading(
@@ -1436,7 +1465,12 @@ export default function SpotifyLibraryPage({
                                 }
                             />
                         ) : (
-                            <HomePage />
+                            <HomePage
+                                playbackOverride={playbackControls.snapshot}
+                                progressOverride={playbackControls.progress}
+                                providedLyrics={playbackControls.lyrics}
+                                mediaProvider={provider.homeMedia}
+                            />
                         )}
                     </div>
                 </Focusable>

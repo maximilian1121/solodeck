@@ -5,7 +5,7 @@ import {
     restartDaemon, selectReceiver, startDaemon, stopDaemon,
     type ActionResult, type DaemonStatus, type MusicAssistantStatus,
 } from "../../api";
-import { openMusicAssistant } from "./client";
+import { openMusicLibraryPage } from "../libraryNavigation";
 import { errorColor, hintStyle, outputStyle } from "../../styles";
 
 export function MusicAssistantSettings({ daemon, update }: {
@@ -83,7 +83,7 @@ export function MusicAssistantSettings({ daemon, update }: {
             {status?.signed_in ? <>
                 <PanelSectionRow><div style={hintStyle}>Signed in to {status.url}</div></PanelSectionRow>
                 <PanelSectionRow>
-                    <ButtonItem layout="below" onClick={openMusicAssistant}>Browse library</ButtonItem>
+                    <ButtonItem layout="below" onClick={() => openMusicLibraryPage()}>Browse library</ButtonItem>
                 </PanelSectionRow>
                 <PanelSectionRow>
                     <ButtonItem layout="below" onClick={() => {

@@ -98,7 +98,7 @@ export function QueueSection({
     promotingUri: string | null;
     upcoming: QueueEntry[];
     canDisplayTrack: (item: TrackItem) => boolean;
-    onOpenTrackContextMenu: (item: TrackItem, event: GamepadEvent) => void;
+    onOpenTrackContextMenu: (item: TrackItem, event: GamepadEvent, queueId?: string) => void;
 }) {
     const onQueueFocusChange = useQueueRowExpansion();
     if (isDjPlayback || repeatMode === "track") return null;
@@ -146,7 +146,7 @@ export function QueueSection({
                             mode="small"
                             onQueueFocusChange={onQueueFocusChange}
                             onSecondaryButton={(event) =>
-                                onOpenTrackContextMenu(entry.item, event)
+                                onOpenTrackContextMenu(entry.item, event, entry.uid)
                             }
                         />
                     </PanelSectionRow>
