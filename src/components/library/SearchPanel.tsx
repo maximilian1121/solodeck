@@ -1,25 +1,23 @@
 import { Focusable, Tabs, TextField } from "@decky/ui";
 import type { ReactNode } from "react";
-import type { BrowseItem, ContextTrack, LibrarySearchResults } from "../../api";
+import type { SpotifyBrowseItem, SpotifyContextTrack, SpotifySearchResults } from "../../api";
 import { quietMessageStyle } from "./explorerCache";
 
 type SearchTab = "all" | "tracks" | "albums" | "artists" | "playlists";
 
 type SearchPanelProps = {
-    providerName: string;
     searchText: string;
     onSearchTextChange: (value: string) => void;
     searchLoading: boolean;
-    searchResults: LibrarySearchResults | null;
+    searchResults: SpotifySearchResults | null;
     activeTab: SearchTab;
     onShowTab: (tab: SearchTab) => void;
-    onBrowseItem: (item: BrowseItem) => void;
-    renderBrowseButton: (item: BrowseItem, onClick: () => void) => ReactNode;
-    renderTrackButton: (entry: ContextTrack) => ReactNode;
+    onBrowseItem: (item: SpotifyBrowseItem) => void;
+    renderBrowseButton: (item: SpotifyBrowseItem, onClick: () => void) => ReactNode;
+    renderTrackButton: (entry: SpotifyContextTrack) => ReactNode;
 };
 
 export default function SearchPanel({
-    providerName,
     searchText,
     onSearchTextChange,
     searchLoading,
@@ -32,7 +30,7 @@ export default function SearchPanel({
 }: SearchPanelProps) {
     const status = (
         <>
-            {searchLoading && <div style={quietMessageStyle}>Searching {providerName}...</div>}
+            {searchLoading && <div style={quietMessageStyle}>Searching Spotify...</div>}
             {searchResults && !searchResults.ok && (
                 <div style={{ ...quietMessageStyle, color: "var(--gpColor-Red)" }}>
                     {searchResults.error}
@@ -42,11 +40,11 @@ export default function SearchPanel({
                 searchResults.tracks?.length ||
                 searchResults.playlists?.length ||
                 searchResults.albums?.length ||
-                searchResults.artists?.length || searchResults.collections?.length
+                searchResults.artists?.length
             ) && <div style={quietMessageStyle}>No results found. Try a different search.</div>}
         </>
     );
-    const browseRows = (items: BrowseItem[] | undefined) =>
+    const browseRows = (items: SpotifyBrowseItem[] | undefined) =>
         items?.map((item) => renderBrowseButton(item, () => onBrowseItem(item)));
 
     const tabs: { id: SearchTab; title: string }[] = [
@@ -64,7 +62,6 @@ export default function SearchPanel({
                 ...(searchResults?.playlists ?? []),
                 ...(searchResults?.artists ?? []),
                 ...(searchResults?.albums ?? []),
-                ...(searchResults?.collections ?? []),
             ])}
         </>,
         tracks: searchResults?.tracks?.map((item, position) => renderTrackButton({ item, position })),
@@ -77,7 +74,7 @@ export default function SearchPanel({
         <div style={{ height: "100%", minHeight: 0, minWidth: 0, display: "flex", flexDirection: "column", overflow: "hidden" }}>
             <Focusable flow-children="vertical" style={{ flex: "0 0 auto", minHeight: 0 }}>
                 <TextField
-                    label={`Search ${providerName}`}
+                    label="Search Spotify"
                     value={searchText}
                     onChange={(event) => onSearchTextChange(event.target.value)}
                     onKeyDown={(event) => {

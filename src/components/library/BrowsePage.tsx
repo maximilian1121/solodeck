@@ -1,21 +1,20 @@
 import { Focusable } from "@decky/ui";
 import { Fragment, type CSSProperties, type ReactNode } from "react";
 import { FaSyncAlt } from "react-icons/fa";
-import type { BrowseItem, ContextTrack } from "../../api";
+import type { SpotifyBrowseItem, SpotifyContextTrack } from "../../api";
 import { CompactCollectionBar } from "./CollectionHeader";
-import { quietMessageStyle } from "./explorerCache";
+import { isSpotifyDj, quietMessageStyle } from "./explorerCache";
 
 type BrowsePageProps = {
-    item: BrowseItem;
-    unavailableMessage?: string;
+    item: SpotifyBrowseItem;
     collapsed: boolean;
-    breadcrumbPath: BrowseItem[];
-    onSelectBreadcrumb: (item: BrowseItem, index: number) => void;
+    breadcrumbPath: SpotifyBrowseItem[];
+    onSelectBreadcrumb: (item: SpotifyBrowseItem, index: number) => void;
     onFocusRow: (element: HTMLElement) => void;
     compactImage: ReactNode;
     header: ReactNode;
-    tracks: ContextTrack[];
-    albums: BrowseItem[];
+    tracks: SpotifyContextTrack[];
+    albums: SpotifyBrowseItem[];
     albumsNextOffset: number | null;
     loadingMoreAlbums: boolean;
     contentLoading: boolean;
@@ -28,13 +27,12 @@ type BrowsePageProps = {
     onRefresh: () => void;
     onLoadMoreAlbums: () => void;
     renderHeading: (label: string) => ReactNode;
-    renderBrowseItem: (item: BrowseItem) => ReactNode;
-    renderTrack: (entry: ContextTrack, contextUri?: string) => ReactNode;
+    renderBrowseItem: (item: SpotifyBrowseItem) => ReactNode;
+    renderTrack: (entry: SpotifyContextTrack, contextUri?: string) => ReactNode;
 };
 
 export default function BrowsePage({
     item,
-    unavailableMessage,
     collapsed,
     breadcrumbPath,
     onSelectBreadcrumb,
@@ -179,8 +177,8 @@ export default function BrowsePage({
                 }}
             >
                 {header}
-                {(item.entity_type === "playlist" || item.entity_type === "folder" ||
-                    (item.entity_type === "album" && !unavailableMessage)) && (
+                {(item.entity_type === "playlist" ||
+                    (item.entity_type === "album" && !isSpotifyDj(item))) && (
                     <Focusable
                         onActivate={() => {
                             if (!refreshDisabled) onRefresh();
@@ -259,7 +257,7 @@ export default function BrowsePage({
                     ? "Albums and singles"
                     : item.entity_type === "album"
                       ? "Tracks"
-                      : item.entity_type === "folder" ? "Contents" : "Playlist tracks",
+                      : "Playlist tracks",
             )}
             {contentError && (
                 <div style={{ ...quietMessageStyle, color: "var(--gpColor-Red)" }}>
@@ -272,7 +270,7 @@ export default function BrowsePage({
                 </div>
             )}
             {albums.map((album) => renderBrowseItem(album))}
-            {albumsNextOffset !== null && (
+            {item.entity_type === "artist" && albumsNextOffset !== null && (
                 <Focusable onActivate={onLoadMoreAlbums} style={{ width: "100%" }}>
                     <button
                         type="button"
@@ -285,9 +283,7 @@ export default function BrowsePage({
                             cursor: loadingMoreAlbums ? "default" : "pointer",
                         }}
                     >
-                        {item.entity_type === "folder"
-                            ? loadingMoreAlbums ? "Loading more items..." : "Load more items"
-                            : loadingMoreAlbums ? "Loading more albums..." : "Load more albums"}
+                        {loadingMoreAlbums ? "Loading more albums..." : "Load more albums"}
                     </button>
                 </Focusable>
             )}
@@ -302,8 +298,8 @@ export default function BrowsePage({
             {!contentLoading && !contentError && item.entity_type === "artist" && albums.length === 0 && (
                 <div style={quietMessageStyle}>No albums or singles found.</div>
             )}
-            {!contentLoading && !contentError && item.entity_type !== "artist" && tracks.length === 0 && albums.length === 0 && (
-                unavailableMessage ? (
+            {!contentLoading && !contentError && item.entity_type !== "artist" && tracks.length === 0 && (
+                isSpotifyDj(item) ? (
                     <div
                         style={{
                             ...quietMessageStyle,
@@ -312,10 +308,10 @@ export default function BrowsePage({
                             textAlign: "center",
                         }}
                     >
-                        {unavailableMessage}
+                        Unfortunately spotify does not expose any way to start DJ, if you want to use Spotify DJ please use any offical Spotify client.
                     </div>
                 ) : (
-                    <div style={quietMessageStyle}>{item.entity_type === "folder" ? "No items found." : "No playable tracks found."}</div>
+                    <div style={quietMessageStyle}>No playable tracks found.</div>
                 )
             )}
         </>

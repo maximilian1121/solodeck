@@ -12,7 +12,6 @@ export type TrackItem = {
     uri?: string;
     name?: string;
     entity_type?: string;
-    favorite?: boolean;
     decorations?: {
         identity?: {
             name?: string;

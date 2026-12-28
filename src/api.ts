@@ -15,16 +15,16 @@ export type Config = {
     paired: boolean;
 };
 
-export type BrowseItem = {
+export type SpotifyBrowseItem = {
     uri: string;
     name: string;
-    entity_type: "playlist" | "artist" | "album" | "home" | "folder";
+    entity_type: "playlist" | "artist" | "album" | "home";
     image_url: string | null;
     creators?: { name: string; uri?: string }[];
     icon?: string;
 };
 
-export const HomeBrowseItem: BrowseItem = {
+export const HomeBrowseItem: SpotifyBrowseItem = {
     uri: "solodeck:home",
     name: "Home",
     entity_type: "home",
@@ -32,7 +32,7 @@ export const HomeBrowseItem: BrowseItem = {
     icon: "home",
 };
 
-export const SearchBrowseItem: BrowseItem = {
+export const SearchBrowseItem: SpotifyBrowseItem = {
     uri: "solodeck:search",
     name: "Search",
     entity_type: "home",
@@ -40,7 +40,7 @@ export const SearchBrowseItem: BrowseItem = {
     icon: "search",
 };
 
-export type ContextTrack = {
+export type SpotifyContextTrack = {
     position: number;
     item: TrackItem;
 };
@@ -48,19 +48,18 @@ export type ContextTrack = {
 export type SpotifyLibrary = {
     ok: boolean;
     error?: string;
-    playlists?: BrowseItem[];
-    albums?: BrowseItem[];
-    artists?: BrowseItem[];
+    playlists?: SpotifyBrowseItem[];
+    albums?: SpotifyBrowseItem[];
+    artists?: SpotifyBrowseItem[];
 };
 
-export type LibrarySearchResults = {
+export type SpotifySearchResults = {
     ok: boolean;
     error?: string;
     tracks?: TrackItem[];
-    collections?: BrowseItem[];
-    playlists?: BrowseItem[];
-    artists?: BrowseItem[];
-    albums?: BrowseItem[];
+    playlists?: SpotifyBrowseItem[];
+    artists?: SpotifyBrowseItem[];
+    albums?: SpotifyBrowseItem[];
 };
 
 export type PairingStatus = {
@@ -72,8 +71,6 @@ export type PairingStatus = {
 };
 
 export type DaemonStatus = {
-    receiver: "soloist" | "sendspin";
-    sendspin_url: string;
     running: boolean;
     enabled: boolean;
     paired: boolean;
@@ -155,7 +152,7 @@ export const getTrackMetadata = callable<[uri: string], TrackItem | null>(
 );
 type LyricTiming = { start_time_ms: number; num_chars: number };
 
-export type LyricLine = {
+export type SpotifyLyricLine = {
     start_time_ms: number;
     end_time_ms: number | null;
     words: string;
@@ -163,15 +160,15 @@ export type LyricLine = {
     word_timings?: LyricTiming[];
 };
 
-export type TrackLyrics = {
+export type SpotifyLyrics = {
     ok: boolean;
     error?: string;
     sync_type?: string;
     language?: string;
     is_rtl?: boolean;
-    lines?: LyricLine[];
+    lines?: SpotifyLyricLine[];
 };
-export const getSpotifyLyrics = callable<[uri: string], TrackLyrics>("get_spotify_lyrics");
+export const getSpotifyLyrics = callable<[uri: string], SpotifyLyrics>("get_spotify_lyrics");
 export const getWebApiLibrary = callable<[], SpotifyLibrary>(
     "get_web_api_library",
 );
@@ -180,30 +177,30 @@ export const precacheWebApiLibrary = callable<[], ActionResult & { cached?: bool
 );
 export const getWebApiPlaylistTracks = callable<
     [uri: string],
-    { ok: boolean; error?: string; items?: ContextTrack[] }
+    { ok: boolean; error?: string; items?: SpotifyContextTrack[] }
 >("get_web_api_playlist_tracks");
 export const getSpotifyPlaylistPage = callable<
     [uri: string, offset: number, forceRefresh?: boolean],
-    { ok: boolean; error?: string; items?: ContextTrack[]; next_offset?: number | null }
+    { ok: boolean; error?: string; items?: SpotifyContextTrack[]; next_offset?: number | null }
 >("get_spotify_playlist_page");
 export const getSpotifyAlbumPage = callable<
     [uri: string, offset: number, forceRefresh?: boolean],
-    { ok: boolean; error?: string; items?: ContextTrack[]; next_offset?: number | null }
+    { ok: boolean; error?: string; items?: SpotifyContextTrack[]; next_offset?: number | null }
 >("get_spotify_album_page");
 export const getWebApiArtistAlbums = callable<
     [uri: string, offset: number],
     {
         ok: boolean;
         error?: string;
-        items?: BrowseItem[];
+        items?: SpotifyBrowseItem[];
         next_offset?: number | null;
     }
 >("get_web_api_artist_albums");
 export const getWebApiAlbumTracks = callable<
     [uri: string],
-    { ok: boolean; error?: string; items?: ContextTrack[] }
+    { ok: boolean; error?: string; items?: SpotifyContextTrack[] }
 >("get_web_api_album_tracks");
-export const searchWebApi = callable<[query: string], LibrarySearchResults>(
+export const searchWebApi = callable<[query: string], SpotifySearchResults>(
     "search_web_api",
 );
 export const playWebApiTrackInContext = callable<
@@ -264,24 +261,3 @@ export const unlockSpotifySessionUnencrypted = callable<[], ActionResult>("unloc
 export const saveSpotifySession = callable<[password: string], ActionResult>("save_spotify_session");
 export const unlockSpotifySession = callable<[password: string], ActionResult>("unlock_spotify_session");
 export const forgetSpotifySession = callable<[], ActionResult>("forget_spotify_session");
-
-export const selectReceiver = callable<[DaemonStatus["receiver"], string], ActionResult>("select_receiver");
-export const sendspinControl = callable<["Previous" | "PlayPause" | "Next"], ActionResult>("sendspin_control");
-
-export type MusicAssistantStatus = {
-    url: string;
-    device_name: string;
-    signed_in: boolean;
-    installed: boolean;
-    installing: boolean;
-    install_error: string | null;
-    pairing_code: string | null;
-    pairing_state: "waiting" | "code" | "paired" | "failed" | "expired";
-};
-
-export const maStatus = callable<[], MusicAssistantStatus>("ma_status");
-export const maDiscover = callable<[], { name: string; url: string }[]>("ma_discover");
-export const maConnect = callable<[string, string, string, string], ActionResult>("ma_connect");
-export const maDisconnect = callable<[], ActionResult>("ma_disconnect");
-export const maInstallPlayer = callable<[], ActionResult>("ma_install_player");
-export const maCommand = callable<[string, Record<string, unknown>], ActionResult & { data: unknown }>("ma_command");

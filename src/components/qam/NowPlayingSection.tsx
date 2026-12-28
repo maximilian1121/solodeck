@@ -13,9 +13,11 @@ const quietMessageStyle = {
 
 export type NowPlayingSectionProps = {
     isDjPlayback: boolean;
-    deviceLabel?: string;
+    isLoggedIn: boolean;
+    soloistDeviceName: string;
+    soloistIsActive: boolean | null;
     deviceControlFocused: boolean;
-    onDeviceSelect?: (event: GamepadEvent) => void;
+    onActivateSoloist: () => void;
     onDeviceFocusChange: (focused: boolean) => void;
     trackDetails: TrackItem | null;
     canDisplayTrack: (item: TrackItem) => boolean;
@@ -24,9 +26,11 @@ export type NowPlayingSectionProps = {
 
 export function NowPlayingSection({
     isDjPlayback,
-    deviceLabel,
+    isLoggedIn,
+    soloistDeviceName,
+    soloistIsActive,
     deviceControlFocused,
-    onDeviceSelect,
+    onActivateSoloist,
     onDeviceFocusChange,
     trackDetails,
     canDisplayTrack,
@@ -46,9 +50,9 @@ export function NowPlayingSection({
                     >
                         Now Playing{isDjPlayback ? " • DJ" : ""}
                     </div>
-                    {deviceLabel && (
+                    {isLoggedIn && soloistDeviceName && (
                         <Focusable
-                            onActivate={onDeviceSelect}
+                            onActivate={onActivateSoloist}
                             onFocus={() => onDeviceFocusChange(true)}
                             onBlur={() => onDeviceFocusChange(false)}
                             style={{
@@ -74,7 +78,11 @@ export function NowPlayingSection({
                                 }}
                             >
                                 <FaVolumeUp aria-hidden="true" />
-                                <span>{deviceLabel}</span>
+                                <span>
+                                    {soloistIsActive
+                                        ? `Playing on ${soloistDeviceName}`
+                                        : `Switch playback to ${soloistDeviceName}`}
+                                </span>
                             </div>
                         </Focusable>
                     )}

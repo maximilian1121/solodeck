@@ -2,7 +2,7 @@
 import sys
 import types
 import unittest
-from unittest.mock import AsyncMock, Mock, patch
+from unittest.mock import AsyncMock, patch
 
 sys.path.insert(0, "py_modules")
 import spotapi_playback
@@ -26,8 +26,8 @@ class PlaybackTests(unittest.IsolatedAsyncioTestCase):
         player = types.SimpleNamespace(
             devices=[device],
             is_ready=True,
-            select=Mock(),
-            command=AsyncMock(),
+            select=lambda value: None,
+            play=AsyncMock(),
         )
         client = types.SimpleNamespace(close=AsyncMock())
 
@@ -41,15 +41,9 @@ class PlaybackTests(unittest.IsolatedAsyncioTestCase):
                 3,
             )
         self.assertEqual(result, {"ok": True})
-        player.select.assert_called_once_with(device)
-        player.command.assert_awaited_once()
-        args, kwargs = player.command.await_args
-        self.assertEqual(args, ("play",))
-        self.assertFalse(kwargs["wait"])
-        self.assertEqual(kwargs["context"]["uri"], "spotify:playlist:37i9dQZF1DXcBWIGoYBM5M")
-        self.assertEqual(kwargs["options"]["skip_to"], {
-            "track_uri": "spotify:track:4iV5W9uYEdYUVa79Axb7Rh", "track_index": 3,
-        })
+        player.play.assert_awaited_once_with(
+            "spotify:playlist:37i9dQZF1DXcBWIGoYBM5M", offset=3, wait=False
+        )
 
     async def test_missing_device_reports_error(self):
         player = types.SimpleNamespace(devices=[], is_ready=True)

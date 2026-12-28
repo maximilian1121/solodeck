@@ -1,11 +1,11 @@
-import { getSpotifyLyrics, getTrackMetadata, type TrackLyrics } from "../../api";
+import { getSpotifyLyrics, getTrackMetadata, type SpotifyLyrics } from "../../api";
 import type { TrackItem } from "../TrackDetailsFocusable";
 
 export type CoverPalette = [string, string];
 
 const DEFAULT_PALETTE: CoverPalette = ["#14251f", "#28203c"];
-const lyricsCache = new Map<string, TrackLyrics | null>();
-const lyricsRequests = new Map<string, Promise<TrackLyrics | null>>();
+const lyricsCache = new Map<string, SpotifyLyrics | null>();
+const lyricsRequests = new Map<string, Promise<SpotifyLyrics | null>>();
 const paletteCache = new Map<string, CoverPalette>();
 const paletteRequests = new Map<string, Promise<CoverPalette>>();
 const artworkCache = new Map<string, string>();
@@ -42,7 +42,7 @@ export function largestCoverUrl(track: TrackItem | null | undefined) {
         .at(-1)?.cover.url;
 }
 
-export function loadTrackLyrics(uri: string): Promise<TrackLyrics | null> {
+export function loadTrackLyrics(uri: string): Promise<SpotifyLyrics | null> {
     if (lyricsCache.has(uri)) return Promise.resolve(lyricsCache.get(uri) ?? null);
     const pending = lyricsRequests.get(uri);
     if (pending) return pending;

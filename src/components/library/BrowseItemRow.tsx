@@ -1,11 +1,10 @@
 import { Focusable } from "@decky/ui";
 import type { ReactNode, RefObject } from "react";
-import type { BrowseItem } from "../../api";
+import type { SpotifyBrowseItem } from "../../api";
 
 export type BrowseItemRowProps = {
-    item: BrowseItem;
-    onClick?: () => void;
-    onOpenMenu?: (target: HTMLElement) => void;
+    item: SpotifyBrowseItem;
+    onClick: () => void;
     selected?: boolean;
     currentlyPlaying?: boolean;
     image: ReactNode;
@@ -16,7 +15,6 @@ export type BrowseItemRowProps = {
 export function BrowseItemRow({
     item,
     onClick,
-    onOpenMenu,
     selected = false,
     currentlyPlaying = false,
     image,
@@ -26,14 +24,14 @@ export function BrowseItemRow({
     return (
         <Focusable
             onFocus={(event) => onFocusRow(event.currentTarget, scrollRef)}
-            onActivate={event => onOpenMenu ? onOpenMenu(event.currentTarget as HTMLElement) : onClick?.()}
+            onActivate={onClick}
             style={{ width: "100%" }}
         >
             <button
                 type="button"
                 tabIndex={-1}
                 aria-pressed={selected}
-                onClick={event => onOpenMenu ? onOpenMenu(event.currentTarget as HTMLElement) : onClick?.()}
+                onClick={onClick}
                 onFocus={(event) => {
                     event.currentTarget.style.backgroundColor =
                         "rgba(255,255,255,0.12)";

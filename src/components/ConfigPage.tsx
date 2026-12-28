@@ -1,5 +1,3 @@
-import { MusicAssistantSettings } from "./musicAssistant/Settings";
-import { ReceiverSettings } from "./ReceiverSettings";
 import {
     ButtonItem,
     Navigation,
@@ -160,8 +158,6 @@ export default function ConfigPage() {
         error: null,
     });
     const [daemon, setDaemon] = useState<DaemonStatus>({
-        receiver: "soloist",
-        sendspin_url: "",
         running: false,
         enabled: true,
         paired: false,
@@ -172,7 +168,6 @@ export default function ConfigPage() {
         restarts: 0,
         uptime: null,
     });
-    const [daemonLoaded, setDaemonLoaded] = useState(false);
     const [logExpanded, setLogExpanded] = useState(false);
 
     useEffect(() => {
@@ -260,10 +255,7 @@ export default function ConfigPage() {
         const load = () => {
             getDaemonStatus()
                 .then((next) => {
-                    if (!cancelled) {
-                        setDaemon(next);
-                        setDaemonLoaded(true);
-                    }
+                    if (!cancelled) setDaemon(next);
                 })
                 .catch((e) =>
                     console.error("solodeck: failed to get daemon status", e),
@@ -748,12 +740,6 @@ export default function ConfigPage() {
         </>
     );
 
-    if (!daemonLoaded) {
-        return <PanelSection title="solodeck">
-            <PanelSectionRow><div style={hintStyle}>Loading music mode…</div></PanelSectionRow>
-        </PanelSection>;
-    }
-
     return (
         <SidebarNavigation
             title="solodeck"
@@ -765,7 +751,6 @@ export default function ConfigPage() {
                     icon: <FaCog />,
                     content: (
                         <>
-                            <ReceiverSettings status={daemon} update={setDaemon} />
                             <PanelSection title="Quick Access Menu">
                                 <PanelSectionRow>
                                     <ToggleField
@@ -783,7 +768,7 @@ export default function ConfigPage() {
                         </>
                     ),
                 },
-                ...(daemon.receiver === "soloist" ? [{
+                {
                     title: "Cache",
                     route: `${SOLODECK_SETTINGS_ROUTE}/cache`,
                     icon: <FaDatabase />,
@@ -800,13 +785,7 @@ export default function ConfigPage() {
                     route: `${SOLODECK_SETTINGS_ROUTE}/library`,
                     icon: <FaSpotify />,
                     content: <SpotifyAuth />,
-                }] : []),
-                ...(daemon.receiver === "sendspin" ? [{
-                    title: "Music Assistant",
-                    route: `${SOLODECK_SETTINGS_ROUTE}/music-assistant`,
-                    icon: <FaMusic />,
-                    content: <MusicAssistantSettings daemon={daemon} update={setDaemon} />,
-                }] : []),
+                },
             ]}
         />
     );
